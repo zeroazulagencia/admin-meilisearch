@@ -232,11 +232,10 @@ async function checkConocimientoGeneral(url: string, timeout: number = 15): Prom
   try {
     const body = JSON.stringify({
       q: 'autolarte',
-      limit: 20,
-      hybrid: { embedder: 'openai' }
+      limit: 5
     });
 
-    const bearer = await getModuleConfig('meilisearch_bearer') || 'Seph1rot*.*Cloud';
+    const bearer = await getModuleConfig('meilisearch_bearer') || process.env.MEILISEARCH_API_KEY || '';
     const response = await fetch(url, {
       method: 'POST',
       headers: {

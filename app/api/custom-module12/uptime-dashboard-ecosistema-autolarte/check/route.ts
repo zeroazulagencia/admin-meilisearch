@@ -161,11 +161,11 @@ async function checkCartaLaboral(cartaUrl: string, timeout: number = 30, nit: st
 async function checkConocimientoGeneral(url: string, timeout: number = 15): Promise<any> {
   const startTime = Date.now();
   try {
-    const bearer = await getModuleConfig('meilisearch_bearer') || 'Seph1rot*.*Cloud';
+    const bearer = await getModuleConfig('meilisearch_bearer') || process.env.MEILISEARCH_API_KEY || '';
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${bearer}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: 'autolarte', limit: 20, hybrid: { embedder: 'openai' } }),
+      body: JSON.stringify({ q: 'autolarte', limit: 5 }),
       signal: AbortSignal.timeout(timeout * 1000)
     });
     const isOk = response.status >= 200 && response.status < 400;

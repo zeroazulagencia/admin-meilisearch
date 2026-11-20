@@ -140,7 +140,7 @@ export const SERVICE_SECTIONS: ServiceSection[] = [
         type: 'http',
         endpoint: 'https://server-search.zeroazul.com/indexes/guia_conocimiento_autolarte_lucas/search',
         route: 'https://server-search.zeroazul.com/indexes/guia_conocimiento_autolarte_lucas/search',
-        description: 'Informacion general sobre Autolarte, marcas, grupo y Lucas. POST con q, limit, hybrid.',
+        description: 'Informacion general sobre Autolarte, marcas, grupo y Lucas. POST con q y limit (igual que Lucas).',
         timeout: 15,
         enabled: true,
         test_conocimiento_general: true
