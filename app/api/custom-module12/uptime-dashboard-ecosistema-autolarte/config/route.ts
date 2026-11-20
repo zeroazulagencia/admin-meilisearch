@@ -1,44 +1,57 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/utils/api-auth';
 import { getAllModuleConfig, setModuleConfig } from '@/modules-custom/uptime-dashboard-ecosistema-autolarte/utils/config';
 
-export async function GET() {
-  try {
-    const config = await getAllModuleConfig();
-    const masked: Record<string, string | null> = {};
+export const dynamic = 'force-dynamic';
 
-    for (const [key, value] of Object.entries(config)) {
-      if (value && key.includes('key') || key.includes('secret') || key.includes('clave')) {
-        masked[key] = value ? '********' : null;
-      } else {
-        masked[key] = value;
-      }
+const EDITABLE_KEYS = [
+  'n8n_api_key', 'sigha_email', 'sigha_clave', 'outlook_client_id', 'outlook_client_secret',
+  'meilisearch_bearer', 'tarjetav_basic_auth', 'intranet_basic_auth', 'carta_api_key',
+];
+const PUBLIC_KEYS = ['sigha_email', 'outlook_client_id'];
+const MASK_CHAR = '•';
+
+function enmascarar(value: string | null): string {
+  if (!value) return '';
+  return MASK_CHAR.repeat(8) + value.slice(-4);
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const denied = await requireAdmin(req);
+    if (denied) return denied;
+
+    const config = await getAllModuleConfig();
+    const masked: Record<string, string> = {};
+    for (const key of EDITABLE_KEYS) {
+      const value = config[key] ?? null;
+      masked[key] = PUBLIC_KEYS.includes(key) ? (value ?? '') : enmascarar(value);
     }
 
     return NextResponse.json({ success: true, config: masked });
   } catch (error: any) {
-    console.error('[AUTOLARTE-CONFIG-GET]', error);
+    console.error('[AUTOLARTE-CONFIG-GET]', error?.message || error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
 
-export async function PUT(request: Request) {
+export async function PUT(req: NextRequest) {
   try {
-    const body = await request.json();
-    const { n8n_api_key, sigha_email, sigha_clave, outlook_client_id, outlook_client_secret, meilisearch_bearer, tarjetav_basic_auth, intranet_basic_auth, carta_api_key } = body;
+    const denied = await requireAdmin(req);
+    if (denied) return denied;
 
-    if (n8n_api_key !== undefined) await setModuleConfig('n8n_api_key', n8n_api_key || null);
-    if (sigha_email !== undefined) await setModuleConfig('sigha_email', sigha_email || null);
-    if (sigha_clave !== undefined) await setModuleConfig('sigha_clave', sigha_clave || null);
-    if (outlook_client_id !== undefined) await setModuleConfig('outlook_client_id', outlook_client_id || null);
-    if (outlook_client_secret !== undefined) await setModuleConfig('outlook_client_secret', outlook_client_secret || null);
-    if (meilisearch_bearer !== undefined) await setModuleConfig('meilisearch_bearer', meilisearch_bearer || null);
-    if (tarjetav_basic_auth !== undefined) await setModuleConfig('tarjetav_basic_auth', tarjetav_basic_auth || null);
-    if (intranet_basic_auth !== undefined) await setModuleConfig('intranet_basic_auth', intranet_basic_auth || null);
-    if (carta_api_key !== undefined) await setModuleConfig('carta_api_key', carta_api_key || null);
+    const body = await req.json().catch(() => ({}));
+    for (const key of EDITABLE_KEYS) {
+      if (body[key] === undefined) continue;
+      const value = String(body[key] ?? '').trim();
+      // Un secreto llega enmascarado (o vacio) si el usuario no lo cambio: no se sobrescribe
+      if (!PUBLIC_KEYS.includes(key) && (value === '' || value.includes(MASK_CHAR))) continue;
+      await setModuleConfig(key, value || null);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
-    console.error('[AUTOLARTE-CONFIG-PUT]', error);
+    console.error('[AUTOLARTE-CONFIG-PUT]', error?.message || error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }

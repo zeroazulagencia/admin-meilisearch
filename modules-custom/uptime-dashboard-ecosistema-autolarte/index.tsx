@@ -270,7 +270,7 @@ function ConfigTab() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/config`)
+    fetch(`${API_BASE}/config/`)
       .then(r => r.json())
       .then(data => {
         if (data.success) setConfig(data.config);
@@ -282,12 +282,12 @@ function ConfigTab() {
     setSaving(true);
     setMessage(null);
     try {
-      const res = await fetch(`${API_BASE}/config`, {
+      const res = await fetch(`${API_BASE}/config/`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config)
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ success: false, error: `Respuesta invalida del servidor (HTTP ${res.status})` }));
       setMessage({ type: data.success ? 'success' : 'error', text: data.success ? 'Configuracion guardada' : data.error });
     } catch (e: any) {
       setMessage({ type: 'error', text: e.message });
