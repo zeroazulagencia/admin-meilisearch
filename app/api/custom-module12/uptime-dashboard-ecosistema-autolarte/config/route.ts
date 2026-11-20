@@ -45,7 +45,8 @@ export async function PUT(req: NextRequest) {
       if (body[key] === undefined) continue;
       const value = String(body[key] ?? '').trim();
       // Un secreto llega enmascarado (o vacio) si el usuario no lo cambio: no se sobrescribe
-      if (!PUBLIC_KEYS.includes(key) && (value === '' || value.includes(MASK_CHAR))) continue;
+      // La mascara vieja ("********") la puede reenviar una pestana abierta antes del cambio
+      if (!PUBLIC_KEYS.includes(key) && (value === '' || value.includes(MASK_CHAR) || /^\*+$/.test(value))) continue;
       await setModuleConfig(key, value || null);
     }
 
