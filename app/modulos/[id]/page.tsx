@@ -6,6 +6,7 @@ import ProtectedLayout from '@/components/ProtectedLayout';
 import ModuleLoading from '@/components/ModuleLoading';
 
 // Static imports for known modules
+import ModSuperlink from '@/modules-custom/superlink';
 import ModSincronizadorRepuestosRepuestera from '@/modules-custom/sincronizador-repuestos-repuestera';
 import ModPreciosDinamicosUbicacionShopify from '@/modules-custom/precios-dinamicos-ubicacion-shopify';
 import ModSaraV2 from '@/modules-custom/sara-v2';
@@ -68,6 +69,7 @@ const MODULES_MAP: Record<string, any> = {
   'sara-v2': ModSaraV2,
   'precios-dinamicos-ubicacion-shopify': ModPreciosDinamicosUbicacionShopify,
   'sincronizador-repuestos-repuestera': ModSincronizadorRepuestosRepuestera,
+  'superlink': ModSuperlink,
 };
 
 interface Module {
