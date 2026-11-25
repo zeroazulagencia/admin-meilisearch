@@ -134,6 +134,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       listo: true,
+      enCurso: sincronizacionEnCurso(),
       consumo: {
         mes,
         fuente: 'bird',

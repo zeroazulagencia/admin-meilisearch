@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BOLSAS, PAQUETE_EXTRA, type Bolsa } from './data/bolsas';
 
 type TabId = 'inicio' | 'config' | 'documentacion';
@@ -338,21 +338,79 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
   const [errorConsumo, setErrorConsumo] = useState<string | null>(null);
   const extraMensajes = PAQUETE_EXTRA.mensajes * PAQUETE_EXTRA.adquiridosEsteMes;
 
-  const cargarConsumo = () => {
+  const [sincronizando, setSincronizando] = useState(false);
+  const montado = useRef(true);
+
+  /** Lee el consumo guardado. Devuelve si hay una sincronización en curso y cuándo fue la última. */
+  const cargarConsumo = async (): Promise<{ enCurso: boolean; ultimaSync: string | null }> => {
     setCargandoConsumo(true);
     setErrorConsumo(null);
-    fetch(`${API_BASE}/consumo/`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (!data.success) setErrorConsumo(data.error || 'No se pudo cargar el consumo');
-        else setConsumo(data.listo ? data.consumo : null);
-      })
-      .catch(() => setErrorConsumo('No se pudo cargar el consumo'))
-      .finally(() => setCargandoConsumo(false));
+    try {
+      const data = await fetch(`${API_BASE}/consumo/`).then((r) => r.json());
+      if (!data.success) {
+        setErrorConsumo(data.error || 'No se pudo cargar el consumo');
+        return { enCurso: false, ultimaSync: null };
+      }
+      if (data.listo) setConsumo(data.consumo);
+      return { enCurso: !!data.enCurso, ultimaSync: data.consumo?.ultimaSync ?? null };
+    } catch {
+      setErrorConsumo('No se pudo cargar el consumo');
+      return { enCurso: false, ultimaSync: null };
+    } finally {
+      setCargandoConsumo(false);
+    }
+  };
+
+  /** Espera a que termine la sincronización en curso y recarga los datos. */
+  const esperarSincronizacion = async () => {
+    setSincronizando(true);
+    try {
+      for (let i = 0; i < 120 && montado.current; i++) {
+        await new Promise((r) => setTimeout(r, 5000));
+        const estado = await cargarConsumo();
+        if (!estado.enCurso) return;
+      }
+    } finally {
+      if (montado.current) setSincronizando(false);
+    }
+  };
+
+  const sincronizar = async () => {
+    if (sincronizando) return;
+    setErrorConsumo(null);
+    setSincronizando(true);
+    try {
+      const res = await fetch(`${API_BASE}/sync-bird/`, { method: 'POST' });
+      const data = await res.json().catch(() => ({ ok: false }));
+      if (!data.ok) {
+        setErrorConsumo(data.error || 'No se pudo iniciar la sincronización');
+        setSincronizando(false);
+        return;
+      }
+    } catch {
+      setErrorConsumo('No se pudo iniciar la sincronización');
+      setSincronizando(false);
+      return;
+    }
+    await esperarSincronizacion();
   };
 
   useEffect(() => {
-    cargarConsumo();
+    montado.current = true;
+    (async () => {
+      const estado = await cargarConsumo();
+      if (estado.enCurso) {
+        await esperarSincronizacion();
+        return;
+      }
+      // Si el cron no ha corrido en la última hora y media, se sincroniza solo
+      const vieja = !estado.ultimaSync || Date.now() - Date.parse(estado.ultimaSync) > 90 * 60 * 1000;
+      if (vieja) await sincronizar();
+    })();
+    return () => {
+      montado.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const bolsas: Bolsa[] = BOLSAS.map((b) => {
@@ -400,11 +458,11 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
               </p>
               <button
                 type="button"
-                onClick={() => cargarConsumo()}
-                disabled={cargandoConsumo}
+                onClick={sincronizar}
+                disabled={sincronizando}
                 className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
               >
-                {cargandoConsumo ? 'Consultando...' : 'Volver a consultar'}
+                {sincronizando ? 'Sincronizando...' : 'Sincronizar'}
               </button>
             </div>
           )}
@@ -414,11 +472,11 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             <p className="text-red-600">{errorConsumo}</p>
             <button
               type="button"
-              onClick={() => cargarConsumo()}
-              disabled={cargandoConsumo}
+              onClick={sincronizar}
+              disabled={sincronizando}
               className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
             >
-              Actualizar
+              {sincronizando ? 'Sincronizando...' : 'Sincronizar'}
             </button>
           </div>
           )}
