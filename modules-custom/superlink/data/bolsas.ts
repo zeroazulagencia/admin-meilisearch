@@ -20,12 +20,12 @@ export const PAQUETE_EXTRA = {
 export const BOLSAS: Bolsa[] = [
   {
     id: 'mensajes',
-    nombre: 'Mensajes outbound',
+    nombre: 'Mensajes',
     unidad: 'mensajes',
     incluido: 300_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'Mensajes salientes de todos los canales de Bird, sin contar los fallidos. Los SMS de LabsMobile no pasan por Bird.',
+    nota: 'Cada mensaje de la conversación cuenta: plantillas, campañas, bot, asesores y mensajes de los usuarios. Los envíos fallidos no cuentan.',
   },
   {
     id: 'contactos',

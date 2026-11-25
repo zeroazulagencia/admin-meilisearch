@@ -282,7 +282,9 @@ interface Consumo {
   contactos: number;
   fallidos: number;
   categorias: Record<string, number>;
-  porCanal: { canal: string; tipo: string; mensajes: number; fallidos: number }[];
+  enviados: number;
+  recibidos: number;
+  porCanal: { canal: string; tipo: string; mensajes: number; enviados: number; recibidos: number; fallidos: number }[];
   porDia: { dia: string; mensajes: number }[];
   topPlantillas: { plantilla: string; mensajes: number }[];
   ultimaSync: string | null;
@@ -409,10 +411,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
 
           {consumo && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <p className="text-gray-500">
-              {`Consumo tomado de Bird${consumo.ultimaSync ? `, actualizado ${new Date(consumo.ultimaSync).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}` : ''}. Se actualiza cada hora.`}
-              {errorConsumo && <span className="text-red-600"> {errorConsumo}</span>}
-            </p>
+            <p className="text-red-600">{errorConsumo}</p>
             <button
               type="button"
               onClick={() => cargarConsumo()}
@@ -435,7 +434,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
           {consumo && (
             <div className="grid gap-4 lg:grid-cols-3">
               <div className="bg-white border border-gray-200 rounded-xl p-5 lg:col-span-2 space-y-3">
-                <h4 className="text-base font-semibold text-gray-900">Mensajes enviados por día</h4>
+                <h4 className="text-base font-semibold text-gray-900">Mensajes por día</h4>
                 <EnviosPorDia porDia={consumo.porDia} />
               </div>
               <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-5">
@@ -443,7 +442,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                   titulo="Mensajes por canal"
                   items={consumo.porCanal.map((c) => ({
                     nombre: c.canal,
-                    detalle: c.fallidos ? `${c.tipo} · ${fmt(c.fallidos)} fallidos (no cuentan)` : c.tipo,
+                    detalle: `${c.tipo} · ${fmt(c.enviados)} enviados, ${fmt(c.recibidos)} recibidos${c.fallidos ? ` · ${fmt(c.fallidos)} fallidos (no cuentan)` : ''}`,
                     valor: c.mensajes,
                   }))}
                 />
