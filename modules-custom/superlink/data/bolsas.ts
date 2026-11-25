@@ -11,8 +11,6 @@ export interface Bolsa {
   nota?: string;
 }
 
-export const MENSUALIDAD_COP = 9_000_000;
-
 export const PAQUETE_EXTRA = {
   mensajes: 20_000,
   precioUsd: 90,

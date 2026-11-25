@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BOLSAS, MENSUALIDAD_COP, PAQUETE_EXTRA, type Bolsa } from './data/bolsas';
+import { BOLSAS, PAQUETE_EXTRA, type Bolsa } from './data/bolsas';
 
 type TabId = 'inicio' | 'config' | 'documentacion';
 
@@ -136,16 +136,11 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
 
       {activeTab === 'inicio' && (
         <div className="space-y-4">
-          <div className="bg-gradient-to-r from-purple-500 to-indigo-600 rounded-xl p-5 text-white flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-purple-100 text-sm">{moduleData.title} · {mesActual()}</p>
-              <h3 className="text-2xl font-bold">Bolsa mensual adquirida</h3>
-              <p className="text-purple-100 text-sm mt-1">Plataforma de Marketing + Plataforma de Soporte</p>
-            </div>
-            <div className="text-right">
-              <p className="text-purple-100 text-xs uppercase tracking-wide">Mensualidad</p>
-              <p className="text-2xl font-bold">${fmt(MENSUALIDAD_COP)} <span className="text-sm font-normal">COP + IVA</span></p>
-            </div>
+          <div>
+            <h3 className="text-xl font-semibold text-gray-900">Bolsa mensual adquirida</h3>
+            <p className="text-sm text-gray-500">
+              {mesActual()} · Plataforma de Marketing + Plataforma de Soporte
+            </p>
           </div>
 
           <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-2">
@@ -201,7 +196,6 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             <li>Alcance base: hasta 10 agentes (usuarios).</li>
             <li>Plataforma de Soporte: hasta 3 flujos conversacionales.</li>
             <li>Mensajería adicional: 20.000 mensajes por USD 90.</li>
-            <li>Mensualidad: $9.000.000 COP + IVA.</li>
           </ul>
           <p>Los valores se editan en <code>modules-custom/superlink/data/bolsas.ts</code>.</p>
         </div>
