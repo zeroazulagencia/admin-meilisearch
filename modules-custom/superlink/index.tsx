@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BOLSAS, PAQUETE_EXTRA, type Bolsa } from './data/bolsas';
 
 type TabId = 'inicio' | 'config' | 'documentacion';
@@ -111,6 +111,171 @@ function TarjetaBolsa({ bolsa, extra }: { bolsa: Bolsa; extra: number }) {
   );
 }
 
+const API_BASE = '/api/custom-module32/superlink';
+
+type Aviso = { type: 'success' | 'error'; text: string } | null;
+
+function Campo({
+  label,
+  ayuda,
+  value,
+  onChange,
+  secreto,
+  placeholder,
+}: {
+  label: string;
+  ayuda?: string;
+  value: string;
+  onChange: (v: string) => void;
+  secreto?: boolean;
+  placeholder?: string;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <input
+        type={secreto ? 'password' : 'text'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={(e) => secreto && e.target.value.includes('•') && onChange('')}
+        className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono"
+        placeholder={placeholder}
+        autoComplete="off"
+      />
+      {ayuda && <p className="text-xs text-gray-500 mt-1">{ayuda}</p>}
+    </div>
+  );
+}
+
+function ConfigTab() {
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [aviso, setAviso] = useState<Aviso>(null);
+  const [avisoN8n, setAvisoN8n] = useState<Aviso>(null);
+
+  const cargar = () =>
+    fetch(`${API_BASE}/config/`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) setConfig(data.config);
+        else setAviso({ type: 'error', text: data.error || 'No se pudo cargar la configuración' });
+      })
+      .catch(() => setAviso({ type: 'error', text: 'No se pudo cargar la configuración' }))
+      .finally(() => setLoading(false));
+
+  useEffect(() => {
+    cargar();
+  }, []);
+
+  const set = (key: string) => (v: string) => setConfig((c) => ({ ...c, [key]: v }));
+
+  const guardar = async () => {
+    setSaving(true);
+    setAviso(null);
+    try {
+      const res = await fetch(`${API_BASE}/config/`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config),
+      });
+      const data = await res.json().catch(() => ({ success: false, error: 'No se pudo guardar la configuración' }));
+      setAviso({ type: data.success ? 'success' : 'error', text: data.success ? 'Configuración guardada' : data.error });
+      if (data.success) cargar();
+    } catch {
+      setAviso({ type: 'error', text: 'No se pudo guardar la configuración' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const probarN8n = async () => {
+    setTesting(true);
+    setAvisoN8n(null);
+    try {
+      const res = await fetch(`${API_BASE}/test-n8n/`, { method: 'POST' });
+      const data = await res.json().catch(() => ({ success: false, error: 'No se pudo probar la conexión' }));
+      setAvisoN8n({ type: data.success ? 'success' : 'error', text: data.success ? 'Conexión correcta' : data.error });
+    } catch {
+      setAvisoN8n({ type: 'error', text: 'No se pudo probar la conexión' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const Mensaje = ({ a }: { a: Aviso }) =>
+    a ? (
+      <p className={`text-sm ${a.type === 'success' ? 'text-green-700' : 'text-red-600'}`}>{a.text}</p>
+    ) : null;
+
+  if (loading) return <div className="p-6 text-center text-gray-500">Cargando...</div>;
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+        <div>
+          <h3 className="font-semibold text-gray-900">n8n · automation.zeroazul.com</h3>
+          <p className="text-sm text-gray-500">La misma API key que ya se usa en Workers.</p>
+        </div>
+        <Campo
+          label="API Key"
+          value={config['n8n_api_key'] || ''}
+          onChange={set('n8n_api_key')}
+          secreto
+          placeholder="eyJhbGci..."
+          ayuda="Se muestra enmascarada. Para cambiarla, haz clic y pega la nueva."
+        />
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={probarN8n}
+            disabled={testing}
+            className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+          >
+            {testing ? 'Probando...' : 'Probar conexión'}
+          </button>
+          <Mensaje a={avisoN8n} />
+        </div>
+      </div>
+
+      <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+        <div>
+          <h3 className="font-semibold text-gray-900">Bird</h3>
+          <p className="text-sm text-gray-500">Credenciales de la API de Bird para traer el consumo.</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Campo
+            label="API Key (Access Key)"
+            value={config['bird_api_key'] || ''}
+            onChange={set('bird_api_key')}
+            secreto
+            placeholder="Pendiente"
+          />
+          <Campo
+            label="Workspace ID"
+            value={config['bird_workspace_id'] || ''}
+            onChange={set('bird_workspace_id')}
+            placeholder="Pendiente"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={guardar}
+          disabled={saving}
+          className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50"
+        >
+          {saving ? 'Guardando...' : 'Guardar'}
+        </button>
+        <Mensaje a={aviso} />
+      </div>
+    </div>
+  );
+}
+
 export default function ModSuperlink({ moduleData }: { moduleData: ModuleData }) {
   const [activeTab, setActiveTab] = useState<TabId>('inicio');
   const extraMensajes = PAQUETE_EXTRA.mensajes * PAQUETE_EXTRA.adquiridosEsteMes;
@@ -178,14 +343,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
         </div>
       )}
 
-      {activeTab === 'config' && (
-        <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-4">
-          <h3 className="font-semibold text-gray-900">Configuración</h3>
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm text-gray-600">
-            Aquí se configurará la fuente del consumo mensual cuando esté disponible.
-          </div>
-        </div>
-      )}
+      {activeTab === 'config' && <ConfigTab />}
 
       {activeTab === 'documentacion' && (
         <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3 text-sm text-gray-700">
