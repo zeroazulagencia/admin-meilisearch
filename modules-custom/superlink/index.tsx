@@ -448,10 +448,10 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </p>
           </div>
 
-          {!consumo && (
+          {(!consumo || sincronizando) && (
             <div className="bg-white border border-gray-200 rounded-xl p-8 text-center space-y-3">
               <p className="text-gray-700 font-medium">
-                {errorConsumo || 'Cargando el consumo de todas las plataformas'}
+                {errorConsumo || (sincronizando ? 'Sincronizando el consumo de todas las plataformas' : 'Cargando el consumo de todas las plataformas')}
               </p>
               <p className="text-sm text-gray-500">
                 Los datos se muestran cuando la carga del mes esté completa.
@@ -467,7 +467,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </div>
           )}
 
-          {consumo && (
+          {consumo && !sincronizando && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <p className="text-red-600">{errorConsumo}</p>
             <button
@@ -481,7 +481,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
           </div>
           )}
 
-          {consumo && (
+          {consumo && !sincronizando && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {bolsas.map((b) => (
               <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' ? extraMensajes : 0} />
@@ -489,7 +489,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
           </div>
           )}
 
-          {consumo && (
+          {consumo && !sincronizando && (
             <div className="grid gap-4 lg:grid-cols-3">
               <div className="bg-white border border-gray-200 rounded-xl p-5 lg:col-span-2 space-y-3">
                 <h4 className="text-base font-semibold text-gray-900">Mensajes por día</h4>
@@ -514,7 +514,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </div>
           )}
 
-          {consumo && consumo.topPlantillas.length > 0 && (
+          {consumo && !sincronizando && consumo.topPlantillas.length > 0 && (
             <div className="bg-white border border-gray-200 rounded-xl p-5">
               <ListaValores
                 titulo="Plantillas de marketing más enviadas"
@@ -523,7 +523,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </div>
           )}
 
-          {consumo && (
+          {consumo && !sincronizando && (
           <div className="bg-white border border-gray-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h4 className="text-base font-semibold text-gray-900">Paquete de mensajes adicional</h4>
