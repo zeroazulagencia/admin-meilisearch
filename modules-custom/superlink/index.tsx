@@ -280,11 +280,31 @@ interface Consumo {
   mes: string;
   mensajes: number;
   contactos: number;
-  porOrigen: Record<string, number>;
+  fallidos: number;
+  categorias: Record<string, number>;
+  porCanal: { canal: string; tipo: string; mensajes: number; fallidos: number }[];
   porDia: { dia: string; mensajes: number }[];
   topPlantillas: { plantilla: string; mensajes: number }[];
-  ultimoEnvio: string | null;
-  actualizado: string;
+  ultimaSync: string | null;
+}
+
+function ListaValores({ titulo, items }: { titulo: string; items: { nombre: string; detalle?: string; valor: number }[] }) {
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-gray-900">{titulo}</h4>
+      <ul className="mt-2 space-y-2 text-sm">
+        {items.map((i) => (
+          <li key={i.nombre + (i.detalle || '')} className="flex justify-between gap-3">
+            <span className="min-w-0">
+              <span className="text-gray-700 truncate block" title={i.nombre}>{i.nombre}</span>
+              {i.detalle && <span className="text-xs text-gray-400">{i.detalle}</span>}
+            </span>
+            <span className="font-semibold text-gray-900 shrink-0">{fmt(i.valor)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function EnviosPorDia({ porDia }: { porDia: Consumo['porDia'] }) {
@@ -316,10 +336,10 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
   const [errorConsumo, setErrorConsumo] = useState<string | null>(null);
   const extraMensajes = PAQUETE_EXTRA.mensajes * PAQUETE_EXTRA.adquiridosEsteMes;
 
-  const cargarConsumo = (refrescar = false) => {
+  const cargarConsumo = () => {
     setCargandoConsumo(true);
     setErrorConsumo(null);
-    fetch(`${API_BASE}/consumo/${refrescar ? '?refrescar=1' : ''}`)
+    fetch(`${API_BASE}/consumo/`)
       .then((r) => r.json())
       .then((data) => {
         if (data.success) setConsumo(data.consumo);
@@ -373,13 +393,13 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
               {cargandoConsumo
                 ? 'Cargando consumo...'
                 : consumo
-                  ? `Consumo de WhatsApp (Bird) hasta ${consumo.ultimoEnvio ? new Date(consumo.ultimoEnvio).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' }) : 'hoy'}. Se actualiza cada noche.`
+                  ? `Consumo tomado de Bird${consumo.ultimaSync ? `, actualizado ${new Date(consumo.ultimaSync).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}` : ''}. Se actualiza cada hora.`
                   : null}
               {errorConsumo && <span className="text-red-600">{errorConsumo}</span>}
             </p>
             <button
               type="button"
-              onClick={() => cargarConsumo(true)}
+              onClick={() => cargarConsumo()}
               disabled={cargandoConsumo}
               className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
             >
@@ -399,32 +419,31 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                 <h4 className="text-base font-semibold text-gray-900">Mensajes enviados por día</h4>
                 <EnviosPorDia porDia={consumo.porDia} />
               </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
-                <div>
-                  <h4 className="text-base font-semibold text-gray-900">Plantillas más enviadas</h4>
-                  <ul className="mt-2 space-y-2 text-sm">
-                    {consumo.topPlantillas.map((p) => (
-                      <li key={p.plantilla} className="flex justify-between gap-3">
-                        <span className="text-gray-700 truncate" title={p.plantilla}>{p.plantilla}</span>
-                        <span className="font-semibold text-gray-900 shrink-0">{fmt(p.mensajes)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-gray-900">Origen del envío</h4>
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {Object.entries(consumo.porOrigen)
-                      .sort((a, b) => b[1] - a[1])
-                      .map(([origen, n]) => (
-                        <li key={origen} className="flex justify-between gap-3">
-                          <span className="text-gray-700">{origen}</span>
-                          <span className="font-semibold text-gray-900">{fmt(n)}</span>
-                        </li>
-                      ))}
-                  </ul>
-                </div>
+              <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-5">
+                <ListaValores
+                  titulo="Mensajes por canal"
+                  items={consumo.porCanal.map((c) => ({
+                    nombre: c.canal,
+                    detalle: c.fallidos ? `${c.tipo} · ${fmt(c.fallidos)} fallidos (no cuentan)` : c.tipo,
+                    valor: c.mensajes,
+                  }))}
+                />
+                <ListaValores
+                  titulo="Categoría de WhatsApp"
+                  items={Object.entries(consumo.categorias)
+                    .filter(([, n]) => n > 0)
+                    .map(([nombre, valor]) => ({ nombre, valor }))}
+                />
               </div>
+            </div>
+          )}
+
+          {consumo && consumo.topPlantillas.length > 0 && (
+            <div className="bg-white border border-gray-200 rounded-xl p-5">
+              <ListaValores
+                titulo="Plantillas de marketing más enviadas"
+                items={consumo.topPlantillas.map((p) => ({ nombre: p.plantilla, valor: p.mensajes }))}
+              />
             </div>
           )}
 

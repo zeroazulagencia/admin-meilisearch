@@ -1,0 +1,165 @@
+import { query } from '@/utils/db';
+import { getModuleConfig, setModuleConfig } from './config';
+
+const BIRD_API = 'https://api.bird.com';
+const OFFSET_BOGOTA_MS = 5 * 60 * 60 * 1000; // Bogotá es UTC-5 todo el año
+const FALLIDOS = new Set(['delivery_failed', 'sending_failed', 'failed', 'rejected']);
+
+interface Canal {
+  id: string;
+  name?: string;
+  platformId?: string;
+}
+
+interface Acumulado {
+  salientes: number;
+  exitosos: number;
+  fallidos: number;
+  plantillas: number;
+  marketing: number;
+  servicio: number;
+  utilidad: number;
+  entrantes: number;
+}
+
+const vacio = (): Acumulado => ({
+  salientes: 0, exitosos: 0, fallidos: 0, plantillas: 0, marketing: 0, servicio: 0, utilidad: 0, entrantes: 0,
+});
+
+/** Día (YYYY-MM-DD) en hora de Bogotá para una fecha ISO. */
+export function diaBogota(iso: string | Date): string {
+  const t = typeof iso === 'string' ? Date.parse(iso) : iso.getTime();
+  return new Date(t - OFFSET_BOGOTA_MS).toISOString().slice(0, 10);
+}
+
+/** Inicio (UTC) del día de Bogotá indicado. */
+export function inicioDiaBogota(dia: string): Date {
+  return new Date(Date.parse(`${dia}T00:00:00Z`) + OFFSET_BOGOTA_MS);
+}
+
+async function credenciales() {
+  const [key, workspace] = await Promise.all([getModuleConfig('bird_api_key'), getModuleConfig('bird_workspace_id')]);
+  if (!key || !workspace) throw new Error('Faltan la API key o el Workspace ID de Bird');
+  const auth = key.startsWith('AccessKey ') ? key : `AccessKey ${key}`;
+  return { auth, workspace };
+}
+
+async function birdGet(auth: string, path: string, params: Record<string, string>) {
+  const url = `${BIRD_API}${path}?${new URLSearchParams(params).toString()}`;
+  for (let intento = 0; intento < 4; intento++) {
+    const res = await fetch(url, { headers: { Authorization: auth }, cache: 'no-store' });
+    if (res.status === 429 || res.status >= 500) {
+      await new Promise((r) => setTimeout(r, 1500 * (intento + 1)));
+      continue;
+    }
+    if (!res.ok) throw new Error(`Bird HTTP ${res.status} en ${path}`);
+    return res.json();
+  }
+  throw new Error(`Bird no respondió en ${path}`);
+}
+
+async function listarCanales(auth: string, workspace: string): Promise<Canal[]> {
+  const canales: Canal[] = [];
+  let token: string | undefined;
+  for (let i = 0; i < 20; i++) {
+    const d = await birdGet(auth, `/workspaces/${workspace}/channels`, { limit: '100', ...(token ? { pageToken: token } : {}) });
+    canales.push(...(d.results || []));
+    token = d.nextPageToken;
+    if (!token || !d.results?.length) break;
+  }
+  return canales;
+}
+
+let enCurso = false;
+
+export function sincronizacionEnCurso() {
+  return enCurso;
+}
+
+/**
+ * Recalcula el consumo de los días de Bogotá entre `desde` y `hasta` (inclusive)
+ * leyendo los mensajes de cada canal en Bird. Reemplaza lo guardado para esos días.
+ */
+export async function sincronizarBird(desde: string, hasta: string) {
+  if (enCurso) return { ok: false as const, error: 'Ya hay una sincronización en curso' };
+  enCurso = true;
+  const inicio = Date.now();
+  try {
+    const { auth, workspace } = await credenciales();
+    const canales = await listarCanales(auth, workspace);
+    const startAt = inicioDiaBogota(desde).toISOString();
+    const endAt = new Date(inicioDiaBogota(hasta).getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+    const porDiaCanal = new Map<string, Acumulado>(); // `${dia}|${canalId}`
+    const contactos = new Set<string>(); // `${mes}|${contactoId}`
+    let mensajes = 0;
+
+    for (const canal of canales) {
+      let token: string | undefined;
+      for (let i = 0; i < 5000; i++) {
+        const d = await birdGet(auth, `/workspaces/${workspace}/channels/${canal.id}/messages`, {
+          limit: '100', startAt, endAt, ...(token ? { pageToken: token } : {}),
+        });
+        for (const m of d.results || []) {
+          mensajes++;
+          const dia = diaBogota(m.createdAt);
+          const clave = `${dia}|${canal.id}`;
+          const acc = porDiaCanal.get(clave) || vacio();
+          if (m.direction === 'outgoing') {
+            acc.salientes++;
+            if (FALLIDOS.has(m.status)) {
+              acc.fallidos++;
+            } else {
+              acc.exitosos++;
+              if (m.template) acc.plantillas++;
+              const cat = m.meta?.extraInformation?.conversation_category;
+              if (cat === 'marketing') acc.marketing++;
+              else if (cat === 'service') acc.servicio++;
+              else if (cat === 'utility' || cat === 'authentication') acc.utilidad++;
+              for (const c of m.receiver?.contacts || []) {
+                if (c.id) contactos.add(`${dia.slice(0, 7)}|${c.id}`);
+              }
+            }
+          } else {
+            acc.entrantes++;
+          }
+          porDiaCanal.set(clave, acc);
+        }
+        token = d.nextPageToken;
+        if (!token || !d.results?.length) break;
+      }
+    }
+
+    const nombres = new Map(canales.map((c) => [c.id, c]));
+    await query('DELETE FROM modulos_superlink_35_consumo_dia WHERE dia BETWEEN ? AND ?', [desde, hasta]);
+    for (const [clave, acc] of Array.from(porDiaCanal.entries())) {
+      const [dia, canalId] = clave.split('|');
+      const c = nombres.get(canalId);
+      await query(
+        `INSERT INTO modulos_superlink_35_consumo_dia
+          (dia, canal_id, canal_nombre, plataforma, salientes, exitosos, fallidos, plantillas, marketing, servicio, utilidad, entrantes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [dia, canalId, c?.name || null, c?.platformId || null, acc.salientes, acc.exitosos, acc.fallidos,
+          acc.plantillas, acc.marketing, acc.servicio, acc.utilidad, acc.entrantes]
+      );
+    }
+    const lista = Array.from(contactos);
+    for (let i = 0; i < lista.length; i += 500) {
+      const lote = lista.slice(i, i + 500).map((v) => v.split('|'));
+      await query(
+        `INSERT IGNORE INTO modulos_superlink_35_contactos_mes (mes, contacto_id) VALUES ${lote.map(() => '(?, ?)').join(',')}`,
+        lote.flat()
+      );
+    }
+
+    await setModuleConfig('bird_ultima_sync', new Date().toISOString());
+    const resumen = { canales: canales.length, mensajes, segundos: Math.round((Date.now() - inicio) / 1000) };
+    console.log('[SUPERLINK-BIRD-SYNC]', desde, hasta, resumen);
+    return { ok: true as const, ...resumen };
+  } catch (e: any) {
+    console.error('[SUPERLINK-BIRD-SYNC]', e?.message || e);
+    return { ok: false as const, error: 'No se pudo sincronizar con Bird' };
+  } finally {
+    enCurso = false;
+  }
+}

@@ -25,7 +25,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 300_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'El consumo cuenta las plantillas de WhatsApp enviadas por Bird. SMS (LabsMobile) y correos aún no se suman.',
+    nota: 'Mensajes salientes de todos los canales de Bird, sin contar los fallidos. Los SMS de LabsMobile no pasan por Bird.',
   },
   {
     id: 'contactos',
@@ -34,7 +34,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 100_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'Contactos únicos que recibieron al menos un mensaje este mes.',
+    nota: 'Contactos únicos que recibieron al menos un mensaje este mes en Bird.',
   },
   {
     id: 'agentes',

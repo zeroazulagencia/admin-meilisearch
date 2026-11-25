@@ -1,92 +1,74 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/utils/api-auth';
+import { query } from '@/utils/db';
 import { getModuleConfig, N8N_BASE_URL } from '@/modules-custom/superlink/utils/config';
+import { diaBogota } from '@/modules-custom/superlink/utils/bird';
 
 export const dynamic = 'force-dynamic';
 
-// Tabla de n8n que llena a diario "Fibracorp - Registro aperturas de conversacion (cobro)"
-// con cada plantilla de WhatsApp enviada por Bird.
+// Tabla de n8n con las plantillas de WhatsApp enviadas (trae el nombre de la plantilla, que Bird no da).
 const TABLA_APERTURAS = 'Ks9S5jj0ZNnxiGel';
-const PAGINA = 250;
 const CACHE_MS = 10 * 60 * 1000;
+const cachePlantillas = new Map<string, { at: number; data: { plantilla: string; mensajes: number }[] }>();
 
-interface Fila {
-  fecha: string;
-  mes: string;
-  numero_contacto: string;
-  plantilla: string;
-  origen: string;
+interface FilaDia {
+  dia: string;
+  canal_id: string;
+  canal_nombre: string | null;
+  plataforma: string | null;
+  salientes: number;
+  exitosos: number;
+  fallidos: number;
+  plantillas: number;
+  marketing: number;
+  servicio: number;
+  utilidad: number;
+  entrantes: number;
 }
 
-export interface Consumo {
-  mes: string;
-  mensajes: number;
-  contactos: number;
-  porOrigen: Record<string, number>;
-  porDia: { dia: string; mensajes: number }[];
-  topPlantillas: { plantilla: string; mensajes: number }[];
-  ultimoEnvio: string | null;
-  actualizado: string;
-}
+const ETIQUETA_PLATAFORMA: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  'sms-messagebird': 'SMS',
+  'email-sparkpost': 'Email',
+  chat: 'Chat web',
+  'facebook-messenger': 'Messenger',
+  instagram: 'Instagram',
+  'voice-messagebird': 'Voz',
+};
 
-const cache = new Map<string, { at: number; data: Consumo }>();
-
-function mesBogota(d = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit' })
-    .format(d)
-    .slice(0, 7);
-}
-
-async function leerFilas(key: string, mes: string): Promise<Fila[]> {
-  const filter = encodeURIComponent(
-    JSON.stringify({ type: 'and', filters: [{ columnName: 'mes', condition: 'eq', value: mes }] })
-  );
-  const filas: Fila[] = [];
-  let cursor: string | null = null;
-  for (let i = 0; i < 400; i++) {
-    const url: string = `${N8N_BASE_URL}/data-tables/${TABLA_APERTURAS}/rows?limit=${PAGINA}&filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-    const res: Response = await fetch(url, { headers: { 'X-N8N-API-KEY': key }, cache: 'no-store' });
-    if (!res.ok) throw new Error(`n8n HTTP ${res.status}`);
-    const json: { data?: Fila[]; nextCursor?: string | null } = await res.json();
-    filas.push(...(json.data || []));
-    cursor = json.nextCursor || null;
-    if (!cursor) break;
-  }
-  return filas;
-}
-
-function resumir(mes: string, filas: Fila[]): Consumo {
-  const porOrigen: Record<string, number> = {};
-  const porDia: Record<string, number> = {};
-  const porPlantilla: Record<string, number> = {};
-  const contactos = new Set<string>();
-  let ultimo: string | null = null;
-
-  for (const f of filas) {
-    porOrigen[f.origen || 'Sin origen'] = (porOrigen[f.origen || 'Sin origen'] || 0) + 1;
-    const dia = (f.fecha || '').slice(0, 10);
-    if (dia) porDia[dia] = (porDia[dia] || 0) + 1;
-    const p = (f.plantilla || 'Sin nombre').trim();
-    porPlantilla[p] = (porPlantilla[p] || 0) + 1;
-    if (f.numero_contacto) contactos.add(f.numero_contacto);
-    if (f.fecha && (!ultimo || f.fecha > ultimo)) ultimo = f.fecha;
-  }
-
-  return {
-    mes,
-    mensajes: filas.length,
-    contactos: contactos.size,
-    porOrigen,
-    porDia: Object.entries(porDia)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([dia, mensajes]) => ({ dia, mensajes })),
-    topPlantillas: Object.entries(porPlantilla)
+async function topPlantillas(mes: string): Promise<{ plantilla: string; mensajes: number }[]> {
+  const hit = cachePlantillas.get(mes);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  try {
+    const key = await getModuleConfig('n8n_api_key');
+    if (!key) return [];
+    const filter = encodeURIComponent(
+      JSON.stringify({ type: 'and', filters: [{ columnName: 'mes', condition: 'eq', value: mes }] })
+    );
+    const conteo: Record<string, number> = {};
+    let cursor: string | null = null;
+    for (let i = 0; i < 400; i++) {
+      const url: string = `${N8N_BASE_URL}/data-tables/${TABLA_APERTURAS}/rows?limit=250&filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      const res: Response = await fetch(url, { headers: { 'X-N8N-API-KEY': key }, cache: 'no-store' });
+      if (!res.ok) throw new Error(`n8n HTTP ${res.status}`);
+      const json: { data?: { plantilla?: string }[]; nextCursor?: string | null } = await res.json();
+      for (const f of json.data || []) {
+        const p = (f.plantilla || 'Sin nombre').trim();
+        conteo[p] = (conteo[p] || 0) + 1;
+      }
+      cursor = json.nextCursor || null;
+      if (!cursor) break;
+    }
+    const data = Object.entries(conteo)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
-      .map(([plantilla, mensajes]) => ({ plantilla, mensajes })),
-    ultimoEnvio: ultimo,
-    actualizado: new Date().toISOString(),
-  };
+      .map(([plantilla, mensajes]) => ({ plantilla, mensajes }));
+    cachePlantillas.set(mes, { at: Date.now(), data });
+    return data;
+  } catch (e: any) {
+    console.error('[SUPERLINK-CONSUMO-PLANTILLAS]', e?.message || e);
+    return [];
+  }
 }
 
 export async function GET(req: NextRequest) {
@@ -95,22 +77,72 @@ export async function GET(req: NextRequest) {
     if (auth instanceof NextResponse) return auth;
 
     const pedido = req.nextUrl.searchParams.get('mes') || '';
-    const mes = /^\d{4}-\d{2}$/.test(pedido) ? pedido : mesBogota();
-    const forzar = req.nextUrl.searchParams.get('refrescar') === '1';
+    const mes = /^\d{4}-\d{2}$/.test(pedido) ? pedido : diaBogota(new Date()).slice(0, 7);
 
-    const hit = cache.get(mes);
-    if (hit && !forzar && Date.now() - hit.at < CACHE_MS) {
-      return NextResponse.json({ success: true, consumo: hit.data });
+    const [filas] = await query<FilaDia>(
+      `SELECT DATE_FORMAT(dia, '%Y-%m-%d') AS dia, canal_id, canal_nombre, plataforma, salientes, exitosos, fallidos,
+              plantillas, marketing, servicio, utilidad, entrantes
+         FROM modulos_superlink_35_consumo_dia
+        WHERE DATE_FORMAT(dia, '%Y-%m') = ?
+        ORDER BY dia`,
+      [mes]
+    );
+    const [[contactos]] = await query<{ n: number }>(
+      'SELECT COUNT(*) AS n FROM modulos_superlink_35_contactos_mes WHERE mes = ?',
+      [mes]
+    );
+
+    const totales = { exitosos: 0, fallidos: 0, plantillas: 0, marketing: 0, servicio: 0, utilidad: 0, entrantes: 0 };
+    const porDia: Record<string, number> = {};
+    const porCanal: Record<string, { canal: string; tipo: string; mensajes: number; fallidos: number }> = {};
+
+    for (const f of filas) {
+      totales.exitosos += f.exitosos;
+      totales.fallidos += f.fallidos;
+      totales.plantillas += f.plantillas;
+      totales.marketing += f.marketing;
+      totales.servicio += f.servicio;
+      totales.utilidad += f.utilidad;
+      totales.entrantes += f.entrantes;
+      if (f.exitosos) porDia[f.dia] = (porDia[f.dia] || 0) + f.exitosos;
+      if (f.salientes) {
+        const c = (porCanal[f.canal_id] ||= {
+          canal: f.canal_nombre || f.canal_id,
+          tipo: ETIQUETA_PLATAFORMA[f.plataforma || ''] || f.plataforma || 'Otro',
+          mensajes: 0,
+          fallidos: 0,
+        });
+        c.mensajes += f.exitosos;
+        c.fallidos += f.fallidos;
+      }
     }
 
-    const key = await getModuleConfig('n8n_api_key');
-    if (!key) return NextResponse.json({ success: false, error: 'Falta la API key de n8n en Configuración' });
+    const ultimaSync = await getModuleConfig('bird_ultima_sync');
 
-    const data = resumir(mes, await leerFilas(key, mes));
-    cache.set(mes, { at: Date.now(), data });
-    return NextResponse.json({ success: true, consumo: data });
+    return NextResponse.json({
+      success: true,
+      consumo: {
+        mes,
+        fuente: 'bird',
+        mensajes: totales.exitosos,
+        contactos: Number(contactos?.n || 0),
+        fallidos: totales.fallidos,
+        categorias: {
+          Marketing: totales.marketing,
+          Servicio: totales.servicio,
+          'Utilidad / autenticación': totales.utilidad,
+          'Sin categoría': Math.max(totales.exitosos - totales.marketing - totales.servicio - totales.utilidad, 0),
+        },
+        porCanal: Object.values(porCanal).sort((a, b) => b.mensajes - a.mensajes),
+        porDia: Object.entries(porDia)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([dia, mensajes]) => ({ dia, mensajes })),
+        topPlantillas: await topPlantillas(mes),
+        ultimaSync,
+      },
+    });
   } catch (error: any) {
     console.error('[SUPERLINK-CONSUMO]', error?.message || error);
-    return NextResponse.json({ success: false, error: 'No se pudo leer el consumo desde n8n' });
+    return NextResponse.json({ success: false, error: 'No se pudo leer el consumo' });
   }
 }
