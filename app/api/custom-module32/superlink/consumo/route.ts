@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/utils/api-auth';
 import { query } from '@/utils/db';
 import { getModuleConfig, N8N_BASE_URL } from '@/modules-custom/superlink/utils/config';
-import { diaBogota } from '@/modules-custom/superlink/utils/bird';
+import { diaBogota, sincronizacionEnCurso } from '@/modules-custom/superlink/utils/bird';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +79,12 @@ export async function GET(req: NextRequest) {
     const pedido = req.nextUrl.searchParams.get('mes') || '';
     const mes = /^\d{4}-\d{2}$/.test(pedido) ? pedido : diaBogota(new Date()).slice(0, 7);
 
+    // Mientras no exista una carga completa del mes (desde el día 1), no se muestra nada
+    const cargadoDesde = await getModuleConfig('bird_cargado_desde');
+    if (!cargadoDesde || cargadoDesde > `${mes}-01`) {
+      return NextResponse.json({ success: true, listo: false, enCurso: sincronizacionEnCurso() });
+    }
+
     const [filas] = await query<FilaDia>(
       `SELECT DATE_FORMAT(dia, '%Y-%m-%d') AS dia, canal_id, canal_nombre, plataforma, salientes, exitosos, fallidos,
               plantillas, marketing, servicio, utilidad, entrantes
@@ -121,6 +127,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      listo: true,
       consumo: {
         mes,
         fuente: 'bird',

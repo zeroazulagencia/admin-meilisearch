@@ -1,4 +1,4 @@
-import { query } from '@/utils/db';
+import { getDbPool } from '@/utils/db';
 import { getModuleConfig, setModuleConfig } from './config';
 
 const BIRD_API = 'https://api.bird.com';
@@ -130,28 +130,42 @@ export async function sincronizarBird(desde: string, hasta: string) {
       }
     }
 
+    // Se escribe todo en una transacción: el módulo nunca ve una carga a medias
     const nombres = new Map(canales.map((c) => [c.id, c]));
-    await query('DELETE FROM modulos_superlink_35_consumo_dia WHERE dia BETWEEN ? AND ?', [desde, hasta]);
-    for (const [clave, acc] of Array.from(porDiaCanal.entries())) {
-      const [dia, canalId] = clave.split('|');
-      const c = nombres.get(canalId);
-      await query(
-        `INSERT INTO modulos_superlink_35_consumo_dia
-          (dia, canal_id, canal_nombre, plataforma, salientes, exitosos, fallidos, plantillas, marketing, servicio, utilidad, entrantes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [dia, canalId, c?.name || null, c?.platformId || null, acc.salientes, acc.exitosos, acc.fallidos,
-          acc.plantillas, acc.marketing, acc.servicio, acc.utilidad, acc.entrantes]
-      );
-    }
-    const lista = Array.from(contactos);
-    for (let i = 0; i < lista.length; i += 500) {
-      const lote = lista.slice(i, i + 500).map((v) => v.split('|'));
-      await query(
-        `INSERT IGNORE INTO modulos_superlink_35_contactos_mes (mes, contacto_id) VALUES ${lote.map(() => '(?, ?)').join(',')}`,
-        lote.flat()
-      );
+    const conn = await getDbPool().getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.query('DELETE FROM modulos_superlink_35_consumo_dia WHERE dia BETWEEN ? AND ?', [desde, hasta]);
+      for (const [clave, acc] of Array.from(porDiaCanal.entries())) {
+        const [dia, canalId] = clave.split('|');
+        const c = nombres.get(canalId);
+        await conn.query(
+          `INSERT INTO modulos_superlink_35_consumo_dia
+            (dia, canal_id, canal_nombre, plataforma, salientes, exitosos, fallidos, plantillas, marketing, servicio, utilidad, entrantes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [dia, canalId, c?.name || null, c?.platformId || null, acc.salientes, acc.exitosos, acc.fallidos,
+            acc.plantillas, acc.marketing, acc.servicio, acc.utilidad, acc.entrantes]
+        );
+      }
+      const lista = Array.from(contactos);
+      for (let i = 0; i < lista.length; i += 500) {
+        const lote = lista.slice(i, i + 500).map((v) => v.split('|'));
+        await conn.query(
+          `INSERT IGNORE INTO modulos_superlink_35_contactos_mes (mes, contacto_id) VALUES ${lote.map(() => '(?, ?)').join(',')}`,
+          lote.flat()
+        );
+      }
+      await conn.commit();
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    } finally {
+      conn.release();
     }
 
+    // Desde qué día hay datos completos: el módulo solo muestra meses cubiertos desde el día 1
+    const cargadoDesde = await getModuleConfig('bird_cargado_desde');
+    if (!cargadoDesde || desde < cargadoDesde) await setModuleConfig('bird_cargado_desde', desde);
     await setModuleConfig('bird_ultima_sync', new Date().toISOString());
     const resumen = { canales: canales.length, mensajes, segundos: Math.round((Date.now() - inicio) / 1000) };
     console.log('[SUPERLINK-BIRD-SYNC]', desde, hasta, resumen);

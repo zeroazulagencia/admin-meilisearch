@@ -342,8 +342,8 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
     fetch(`${API_BASE}/consumo/`)
       .then((r) => r.json())
       .then((data) => {
-        if (data.success) setConsumo(data.consumo);
-        else setErrorConsumo(data.error || 'No se pudo cargar el consumo');
+        if (!data.success) setErrorConsumo(data.error || 'No se pudo cargar el consumo');
+        else setConsumo(data.listo ? data.consumo : null);
       })
       .catch(() => setErrorConsumo('No se pudo cargar el consumo'))
       .finally(() => setCargandoConsumo(false));
@@ -388,14 +388,30 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </p>
           </div>
 
+          {!consumo && (
+            <div className="bg-white border border-gray-200 rounded-xl p-8 text-center space-y-3">
+              <p className="text-gray-700 font-medium">
+                {errorConsumo || 'Cargando el consumo de todas las plataformas'}
+              </p>
+              <p className="text-sm text-gray-500">
+                Los datos se muestran cuando la carga del mes esté completa.
+              </p>
+              <button
+                type="button"
+                onClick={() => cargarConsumo()}
+                disabled={cargandoConsumo}
+                className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+              >
+                {cargandoConsumo ? 'Consultando...' : 'Volver a consultar'}
+              </button>
+            </div>
+          )}
+
+          {consumo && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <p className="text-gray-500">
-              {cargandoConsumo
-                ? 'Cargando consumo...'
-                : consumo
-                  ? `Consumo tomado de Bird${consumo.ultimaSync ? `, actualizado ${new Date(consumo.ultimaSync).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}` : ''}. Se actualiza cada hora.`
-                  : null}
-              {errorConsumo && <span className="text-red-600">{errorConsumo}</span>}
+              {`Consumo tomado de Bird${consumo.ultimaSync ? `, actualizado ${new Date(consumo.ultimaSync).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}` : ''}. Se actualiza cada hora.`}
+              {errorConsumo && <span className="text-red-600"> {errorConsumo}</span>}
             </p>
             <button
               type="button"
@@ -406,12 +422,15 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
               Actualizar
             </button>
           </div>
+          )}
 
+          {consumo && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {bolsas.map((b) => (
               <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' ? extraMensajes : 0} />
             ))}
           </div>
+          )}
 
           {consumo && (
             <div className="grid gap-4 lg:grid-cols-3">
@@ -447,6 +466,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </div>
           )}
 
+          {consumo && (
           <div className="bg-white border border-gray-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h4 className="text-base font-semibold text-gray-900">Paquete de mensajes adicional</h4>
@@ -469,6 +489,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
 
