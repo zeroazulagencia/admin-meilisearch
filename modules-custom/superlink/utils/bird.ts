@@ -1,5 +1,5 @@
 import { getDbPool } from '@/utils/db';
-import { getModuleConfig, setModuleConfig } from './config';
+import { getModuleConfig, N8N_BASE_URL, setModuleConfig } from './config';
 
 const BIRD_API = 'https://api.bird.com';
 const OFFSET_BOGOTA_MS = 5 * 60 * 60 * 1000; // Bogotá es UTC-5 todo el año
@@ -70,6 +70,60 @@ async function listarCanales(auth: string, workspace: string): Promise<Canal[]> 
   return canales;
 }
 
+// Tabla de n8n donde los flujos de SuperLink registran cada envío (WhatsApp, SMS y correo)
+const TABLA_REGISTRO_N8N = 'Ks9S5jj0ZNnxiGel';
+
+const CANALES_EXTERNOS = [
+  { id: 'labsmobile-sms', canal: 'SMS', name: 'SMS LabsMobile', platformId: 'sms-labsmobile' },
+  { id: 'smtp-email', canal: 'Email', name: 'Correo SMTP Fibracorp', platformId: 'email-smtp' },
+];
+
+interface FilaRegistro {
+  fecha: string;
+  estado?: string;
+  numero_contacto?: string;
+}
+
+function mesesEntre(desde: string, hasta: string): string[] {
+  const meses: string[] = [];
+  let [y, m] = desde.slice(0, 7).split('-').map(Number);
+  const fin = hasta.slice(0, 7);
+  for (let i = 0; i < 24; i++) {
+    const mes = `${y}-${String(m).padStart(2, '0')}`;
+    meses.push(mes);
+    if (mes >= fin) break;
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+  return meses;
+}
+
+async function leerRegistroN8n(canal: string, desde: string, hasta: string): Promise<FilaRegistro[]> {
+  const key = await getModuleConfig('n8n_api_key');
+  if (!key) throw new Error('Falta la API key de n8n');
+  const filas: FilaRegistro[] = [];
+  for (const mes of mesesEntre(desde, hasta)) {
+    const filter = encodeURIComponent(JSON.stringify({
+      type: 'and',
+      filters: [
+        { columnName: 'mes', condition: 'eq', value: mes },
+        { columnName: 'canal', condition: 'eq', value: canal },
+      ],
+    }));
+    let cursor: string | null = null;
+    for (let i = 0; i < 400; i++) {
+      const url: string = `${N8N_BASE_URL}/data-tables/${TABLA_REGISTRO_N8N}/rows?limit=250&filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      const res: Response = await fetch(url, { headers: { 'X-N8N-API-KEY': key }, cache: 'no-store' });
+      if (!res.ok) throw new Error(`n8n HTTP ${res.status}`);
+      const json: { data?: FilaRegistro[]; nextCursor?: string | null } = await res.json();
+      filas.push(...(json.data || []));
+      cursor = json.nextCursor || null;
+      if (!cursor) break;
+    }
+  }
+  return filas;
+}
+
 let enCurso = false;
 
 export function sincronizacionEnCurso() {
@@ -129,6 +183,27 @@ export async function sincronizarBird(desde: string, hasta: string) {
         if (!token || !d.results?.length) break;
       }
     }
+
+    // SMS (LabsMobile) y correos (SMTP) no pasan por Bird: se toman del registro que hacen los flujos en n8n
+    for (const ext of CANALES_EXTERNOS) {
+      const filas = await leerRegistroN8n(ext.canal, desde, hasta);
+      for (const f of filas) {
+        mensajes++;
+        const dia = diaBogota(f.fecha);
+        if (dia < desde || dia > hasta) continue;
+        const clave = `${dia}|${ext.id}`;
+        const acc = porDiaCanal.get(clave) || vacio();
+        acc.salientes++;
+        if (f.estado === 'error') {
+          acc.fallidos++;
+        } else {
+          acc.exitosos++;
+          if (f.numero_contacto) contactos.add(`${dia.slice(0, 7)}|${ext.canal}:${f.numero_contacto}`);
+        }
+        porDiaCanal.set(clave, acc);
+      }
+    }
+    canales.push(...CANALES_EXTERNOS.map((c) => ({ id: c.id, name: c.name, platformId: c.platformId })));
 
     // Se escribe todo en una transacción: el módulo nunca ve una carga a medias
     const nombres = new Map(canales.map((c) => [c.id, c]));

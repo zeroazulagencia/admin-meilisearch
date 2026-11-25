@@ -34,6 +34,8 @@ const ETIQUETA_PLATAFORMA: Record<string, string> = {
   'facebook-messenger': 'Messenger',
   instagram: 'Instagram',
   'voice-messagebird': 'Voz',
+  'sms-labsmobile': 'SMS',
+  'email-smtp': 'Email',
 };
 
 async function topPlantillas(mes: string): Promise<{ plantilla: string; mensajes: number }[]> {

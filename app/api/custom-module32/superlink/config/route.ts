@@ -4,8 +4,8 @@ import { getAllModuleConfig, setModuleConfig } from '@/modules-custom/superlink/
 
 export const dynamic = 'force-dynamic';
 
-const EDITABLE_KEYS = ['n8n_api_key', 'bird_api_key', 'bird_workspace_id'];
-const PUBLIC_KEYS = ['bird_workspace_id'];
+const EDITABLE_KEYS = ['n8n_api_key', 'bird_api_key', 'bird_workspace_id', 'labsmobile_usuario', 'labsmobile_token'];
+const PUBLIC_KEYS = ['bird_workspace_id', 'labsmobile_usuario'];
 const MASK_CHAR = '•';
 
 function enmascarar(value: string | null): string {

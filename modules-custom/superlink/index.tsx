@@ -261,6 +261,28 @@ function ConfigTab() {
         </div>
       </div>
 
+      <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+        <div>
+          <h3 className="font-semibold text-gray-900">LabsMobile</h3>
+          <p className="text-sm text-gray-500">Cuenta de SMS que usan los flujos de recuperación.</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Campo
+            label="Usuario"
+            value={config['labsmobile_usuario'] || ''}
+            onChange={set('labsmobile_usuario')}
+            placeholder="correo@dominio.com"
+          />
+          <Campo
+            label="API token"
+            value={config['labsmobile_token'] || ''}
+            onChange={set('labsmobile_token')}
+            secreto
+            placeholder="Pendiente"
+          />
+        </div>
+      </div>
+
       <div className="flex items-center gap-3">
         <button
           type="button"
