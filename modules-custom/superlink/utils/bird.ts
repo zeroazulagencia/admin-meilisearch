@@ -79,9 +79,52 @@ const CANALES_EXTERNOS = [
 ];
 
 interface FilaRegistro {
+  id: number;
   fecha: string;
   estado?: string;
   numero_contacto?: string;
+  plantilla?: string;
+  origen?: string;
+  linea?: string;
+  mensaje_id?: string;
+}
+
+/** Guarda en la tabla del módulo las filas de n8n (si n8n las borra, aquí quedan). */
+async function guardarCopiaLocal(canal: string, filas: FilaRegistro[]) {
+  const validas = filas.filter((f) => f.id && f.fecha && !Number.isNaN(Date.parse(f.fecha)));
+  for (let i = 0; i < validas.length; i += 200) {
+    const lote = validas.slice(i, i + 200);
+    await getDbPool().query(
+      `INSERT INTO modulos_superlink_35_envios_externos
+        (n8n_id, canal, fecha, dia, mes, estado, numero_contacto, plantilla, origen, linea, mensaje_id)
+       VALUES ${lote.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(',')}
+       ON DUPLICATE KEY UPDATE estado = VALUES(estado)`,
+      lote.flatMap((f) => {
+        const dia = diaBogota(f.fecha);
+        return [
+          f.id, canal, new Date(f.fecha).toISOString().slice(0, 19).replace('T', ' '), dia, dia.slice(0, 7),
+          f.estado || null, f.numero_contacto || null, (f.plantilla || '').slice(0, 255) || null,
+          f.origen || null, f.linea || null, f.mensaje_id || null,
+        ];
+      })
+    );
+  }
+}
+
+interface FilaLocal {
+  dia: string;
+  estado: string | null;
+  numero_contacto: string | null;
+}
+
+async function leerCopiaLocal(canal: string, desde: string, hasta: string): Promise<FilaLocal[]> {
+  const [rows] = await getDbPool().query(
+    `SELECT DATE_FORMAT(dia, '%Y-%m-%d') AS dia, estado, numero_contacto
+       FROM modulos_superlink_35_envios_externos
+      WHERE canal = ? AND dia BETWEEN ? AND ?`,
+    [canal, desde, hasta]
+  );
+  return rows as FilaLocal[];
 }
 
 function mesesEntre(desde: string, hasta: string): string[] {
@@ -184,13 +227,14 @@ export async function sincronizarBird(desde: string, hasta: string) {
       }
     }
 
-    // SMS (LabsMobile) y correos (SMTP) no pasan por Bird: se toman del registro que hacen los flujos en n8n
+    // SMS (LabsMobile) y correos (SMTP) no pasan por Bird: se copian del registro de n8n a la tabla
+    // del módulo y se cuentan desde esa copia, para no perderlos si se borran en n8n
     for (const ext of CANALES_EXTERNOS) {
-      const filas = await leerRegistroN8n(ext.canal, desde, hasta);
+      await guardarCopiaLocal(ext.canal, await leerRegistroN8n(ext.canal, desde, hasta));
+      const filas = await leerCopiaLocal(ext.canal, desde, hasta);
       for (const f of filas) {
         mensajes++;
-        const dia = diaBogota(f.fecha);
-        if (dia < desde || dia > hasta) continue;
+        const dia = f.dia;
         const clave = `${dia}|${ext.id}`;
         const acc = porDiaCanal.get(clave) || vacio();
         acc.salientes++;
