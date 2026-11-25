@@ -22,8 +22,10 @@ const tabs: { id: TabId; label: string }[] = [
 
 const fmt = (n: number) => n.toLocaleString('es-CO');
 
-const mesActual = () => {
-  const s = new Date().toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
+/** "2026-11" -> "Noviembre de 2026". Sin mes, el mes en curso. */
+const nombreMes = (mes: string) => {
+  const fecha = mes ? new Date(`${mes}-15T12:00:00Z`) : new Date();
+  const s = fecha.toLocaleDateString('es-CO', { month: 'long', year: 'numeric', timeZone: 'America/Bogota' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
@@ -363,33 +365,57 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
   const [sincronizando, setSincronizando] = useState(false);
   const montado = useRef(true);
 
-  /** Lee el consumo guardado. Devuelve si hay una sincronización en curso y cuándo fue la última. */
-  const cargarConsumo = async (): Promise<{ enCurso: boolean; ultimaSync: string | null }> => {
+  const [mes, setMes] = useState<string>('');
+  const [meses, setMeses] = useState<string[]>([]);
+  const [sinDatosMes, setSinDatosMes] = useState(false);
+  const mesRef = useRef('');
+
+  /**
+   * Lee el consumo guardado del mes elegido. `ok` es false si la consulta falló (red, reinicio
+   * del servidor); en ese caso no se toca lo que ya está en pantalla.
+   */
+  const cargarConsumo = async (
+    silencioso = false
+  ): Promise<{ ok: boolean; enCurso: boolean; ultimaSync: string | null }> => {
     setCargandoConsumo(true);
-    setErrorConsumo(null);
     try {
-      const data = await fetch(`${API_BASE}/consumo/`).then((r) => r.json());
-      if (!data.success) {
-        setErrorConsumo(data.error || 'No se pudo cargar el consumo');
-        return { enCurso: false, ultimaSync: null };
+      const qs = mesRef.current ? `?mes=${mesRef.current}` : '';
+      const data = await fetch(`${API_BASE}/consumo/${qs}`).then((r) => r.json());
+      if (!data.success) throw new Error(data.error);
+      setErrorConsumo(null);
+      if (Array.isArray(data.meses)) setMeses(data.meses);
+      if (!mesRef.current && data.mes) {
+        mesRef.current = data.mes;
+        setMes(data.mes);
       }
-      if (data.listo) setConsumo(data.consumo);
-      return { enCurso: !!data.enCurso, ultimaSync: data.consumo?.ultimaSync ?? null };
+      setSinDatosMes(!data.listo);
+      setConsumo(data.listo ? data.consumo : null);
+      return { ok: true, enCurso: !!data.enCurso, ultimaSync: data.ultimaSync ?? null };
     } catch {
-      setErrorConsumo('No se pudo cargar el consumo');
-      return { enCurso: false, ultimaSync: null };
+      if (!silencioso) setErrorConsumo('No se pudo cargar el consumo');
+      return { ok: false, enCurso: false, ultimaSync: null };
     } finally {
       setCargandoConsumo(false);
     }
   };
 
-  /** Espera a que termine la sincronización en curso y recarga los datos. */
+  /** Espera a que termine la sincronización en curso. Los fallos sueltos de red se reintentan. */
   const esperarSincronizacion = async () => {
     setSincronizando(true);
+    let fallosSeguidos = 0;
     try {
       for (let i = 0; i < 120 && montado.current; i++) {
         await new Promise((r) => setTimeout(r, 5000));
-        const estado = await cargarConsumo();
+        const estado = await cargarConsumo(true);
+        if (!estado.ok) {
+          fallosSeguidos++;
+          if (fallosSeguidos >= 6) {
+            setErrorConsumo('No se pudo cargar el consumo');
+            return;
+          }
+          continue;
+        }
+        fallosSeguidos = 0;
         if (!estado.enCurso) return;
       }
     } finally {
@@ -417,6 +443,13 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
     await esperarSincronizacion();
   };
 
+  const cambiarMes = (nuevo: string) => {
+    mesRef.current = nuevo;
+    setMes(nuevo);
+    setConsumo(null);
+    cargarConsumo();
+  };
+
   useEffect(() => {
     montado.current = true;
     (async () => {
@@ -426,7 +459,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
         return;
       }
       // Si el cron no ha corrido en la última hora y media, se sincroniza solo
-      const vieja = !estado.ultimaSync || Date.now() - Date.parse(estado.ultimaSync) > 90 * 60 * 1000;
+      const vieja = estado.ok && (!estado.ultimaSync || Date.now() - Date.parse(estado.ultimaSync) > 90 * 60 * 1000);
       if (vieja) await sincronizar();
     })();
     return () => {
@@ -463,17 +496,34 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
 
       {activeTab === 'inicio' && (
         <div className="space-y-4">
-          <div>
-            <h3 className="text-xl font-semibold text-gray-900">Bolsa mensual adquirida</h3>
-            <p className="text-sm text-gray-500">
-              {mesActual()} · Plataforma de Marketing + Plataforma de Soporte
-            </p>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="text-xl font-semibold text-gray-900">Bolsa mensual adquirida</h3>
+              <p className="text-sm text-gray-500">
+                {nombreMes(mes)} · Plataforma de Marketing + Plataforma de Soporte
+              </p>
+            </div>
+            {meses.length > 0 && (
+              <label className="text-sm text-gray-600 flex items-center gap-2">
+                Mes
+                <select
+                  value={mes}
+                  onChange={(e) => cambiarMes(e.target.value)}
+                  disabled={sincronizando}
+                  className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white"
+                >
+                  {meses.map((m) => (
+                    <option key={m} value={m}>{nombreMes(m)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
           {(!consumo || sincronizando) && (
             <div className="bg-white border border-gray-200 rounded-xl p-8 text-center space-y-3">
               <p className="text-gray-700 font-medium">
-                {errorConsumo || (sincronizando ? 'Sincronizando el consumo de todas las plataformas' : 'Cargando el consumo de todas las plataformas')}
+                {errorConsumo || (sincronizando ? 'Sincronizando el consumo de todas las plataformas' : sinDatosMes ? 'Este mes no tiene una carga completa de consumo' : 'Cargando el consumo de todas las plataformas')}
               </p>
               <p className="text-sm text-gray-500">
                 Los datos se muestran cuando la carga del mes esté completa.

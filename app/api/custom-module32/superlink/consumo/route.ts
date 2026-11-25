@@ -73,6 +73,20 @@ async function topPlantillas(mes: string): Promise<{ plantilla: string; mensajes
   }
 }
 
+/** Meses con carga completa (desde el primer día cargado) más el mes en curso, del más reciente al más viejo. */
+async function mesesDisponibles(cargadoDesde: string | null): Promise<string[]> {
+  const actual = diaBogota(new Date()).slice(0, 7);
+  if (!cargadoDesde) return [actual];
+  const [filas] = await query<{ mes: string }>(
+    `SELECT DISTINCT DATE_FORMAT(dia, '%Y-%m') AS mes FROM modulos_superlink_35_consumo_dia WHERE dia >= ?`,
+    [cargadoDesde]
+  );
+  const primerMesCompleto = cargadoDesde.endsWith('-01') ? cargadoDesde.slice(0, 7) : null;
+  const set = new Set<string>([actual]);
+  for (const f of filas) if (!primerMesCompleto || f.mes >= primerMesCompleto) set.add(f.mes);
+  return Array.from(set).sort().reverse();
+}
+
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAuth(req);
@@ -81,10 +95,13 @@ export async function GET(req: NextRequest) {
     const pedido = req.nextUrl.searchParams.get('mes') || '';
     const mes = /^\d{4}-\d{2}$/.test(pedido) ? pedido : diaBogota(new Date()).slice(0, 7);
 
-    // Mientras no exista una carga completa del mes (desde el día 1), no se muestra nada
     const cargadoDesde = await getModuleConfig('bird_cargado_desde');
+    const ultimaSync = await getModuleConfig('bird_ultima_sync');
+    const meses = await mesesDisponibles(cargadoDesde);
+
+    // Mientras no exista una carga completa del mes (desde el día 1), no se muestra nada
     if (!cargadoDesde || cargadoDesde > `${mes}-01`) {
-      return NextResponse.json({ success: true, listo: false, enCurso: sincronizacionEnCurso() });
+      return NextResponse.json({ success: true, listo: false, enCurso: sincronizacionEnCurso(), mes, meses, ultimaSync });
     }
 
     const [filas] = await query<FilaDia>(
@@ -131,12 +148,13 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const ultimaSync = await getModuleConfig('bird_ultima_sync');
-
     return NextResponse.json({
       success: true,
       listo: true,
       enCurso: sincronizacionEnCurso(),
+      mes,
+      meses,
+      ultimaSync,
       consumo: {
         mes,
         fuente: 'bird',
