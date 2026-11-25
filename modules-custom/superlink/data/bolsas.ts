@@ -25,7 +25,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 300_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'Cada mensaje de la conversación cuenta: plantillas, campañas, bot, asesores y mensajes de los usuarios. Los envíos fallidos no cuentan.',
+    nota: 'Cada mensaje de la conversación cuenta: plantillas, campañas, bot, asesores y mensajes de los usuarios. También cuentan los envíos fallidos.',
   },
   {
     id: 'contactos',

@@ -129,8 +129,8 @@ export async function GET(req: NextRequest) {
       totales.servicio += f.servicio;
       totales.utilidad += f.utilidad;
       totales.entrantes += f.entrantes;
-      // Cuenta todo mensaje de la conversación: enviados (bot, asesores, plantillas) y recibidos de usuarios
-      const total = f.exitosos + f.entrantes;
+      // Cuenta todo mensaje de la conversación: enviados (bot, asesores, plantillas, incluidos los fallidos) y recibidos
+      const total = f.exitosos + f.fallidos + f.entrantes;
       if (total) porDia[f.dia] = (porDia[f.dia] || 0) + total;
       if (f.salientes || f.entrantes) {
         const c = (porCanal[f.canal_id] ||= {
@@ -142,7 +142,7 @@ export async function GET(req: NextRequest) {
           fallidos: 0,
         });
         c.mensajes += total;
-        c.enviados += f.exitosos;
+        c.enviados += f.exitosos + f.fallidos;
         c.recibidos += f.entrantes;
         c.fallidos += f.fallidos;
       }
@@ -158,8 +158,8 @@ export async function GET(req: NextRequest) {
       consumo: {
         mes,
         fuente: 'bird',
-        mensajes: totales.exitosos + totales.entrantes,
-        enviados: totales.exitosos,
+        mensajes: totales.exitosos + totales.fallidos + totales.entrantes,
+        enviados: totales.exitosos + totales.fallidos,
         recibidos: totales.entrantes,
         contactos: Number(contactos?.n || 0),
         fallidos: totales.fallidos,

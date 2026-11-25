@@ -572,7 +572,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                   titulo="Mensajes por canal"
                   items={consumo.porCanal.map((c) => ({
                     nombre: c.canal,
-                    detalle: `${c.tipo} · ${fmt(c.enviados)} enviados, ${fmt(c.recibidos)} recibidos${c.fallidos ? ` · ${fmt(c.fallidos)} fallidos (no cuentan)` : ''}`,
+                    detalle: `${c.tipo} · ${fmt(c.enviados)} enviados${c.fallidos ? ` (${fmt(c.fallidos)} fallidos)` : ''}, ${fmt(c.recibidos)} recibidos`,
                     valor: c.mensajes,
                   }))}
                 />
