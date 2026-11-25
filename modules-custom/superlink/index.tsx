@@ -276,9 +276,69 @@ function ConfigTab() {
   );
 }
 
+interface Consumo {
+  mes: string;
+  mensajes: number;
+  contactos: number;
+  porOrigen: Record<string, number>;
+  porDia: { dia: string; mensajes: number }[];
+  topPlantillas: { plantilla: string; mensajes: number }[];
+  ultimoEnvio: string | null;
+  actualizado: string;
+}
+
+function EnviosPorDia({ porDia }: { porDia: Consumo['porDia'] }) {
+  if (porDia.length === 0) {
+    return <p className="text-sm text-gray-500">Todavía no hay envíos este mes.</p>;
+  }
+  const max = Math.max(...porDia.map((d) => d.mensajes));
+  return (
+    <div className="flex items-end gap-1 h-40">
+      {porDia.map((d) => (
+        <div key={d.dia} className="flex-1 min-w-0 flex flex-col items-center gap-1 group">
+          <span className="text-[10px] text-gray-500 opacity-0 group-hover:opacity-100">{fmt(d.mensajes)}</span>
+          <div
+            className="w-full bg-indigo-500 rounded-t"
+            style={{ height: `${Math.max((d.mensajes / max) * 100, 2)}%` }}
+            title={`${d.dia}: ${fmt(d.mensajes)} mensajes`}
+          />
+          <span className="text-[10px] text-gray-400">{d.dia.slice(8, 10)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function ModSuperlink({ moduleData }: { moduleData: ModuleData }) {
   const [activeTab, setActiveTab] = useState<TabId>('inicio');
+  const [consumo, setConsumo] = useState<Consumo | null>(null);
+  const [cargandoConsumo, setCargandoConsumo] = useState(true);
+  const [errorConsumo, setErrorConsumo] = useState<string | null>(null);
   const extraMensajes = PAQUETE_EXTRA.mensajes * PAQUETE_EXTRA.adquiridosEsteMes;
+
+  const cargarConsumo = (refrescar = false) => {
+    setCargandoConsumo(true);
+    setErrorConsumo(null);
+    fetch(`${API_BASE}/consumo/${refrescar ? '?refrescar=1' : ''}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) setConsumo(data.consumo);
+        else setErrorConsumo(data.error || 'No se pudo cargar el consumo');
+      })
+      .catch(() => setErrorConsumo('No se pudo cargar el consumo'))
+      .finally(() => setCargandoConsumo(false));
+  };
+
+  useEffect(() => {
+    cargarConsumo();
+  }, []);
+
+  const bolsas: Bolsa[] = BOLSAS.map((b) => {
+    if (!consumo) return b;
+    if (b.id === 'mensajes') return { ...b, consumido: consumo.mensajes };
+    if (b.id === 'contactos') return { ...b, consumido: consumo.contactos };
+    return b;
+  });
 
   return (
     <div className="w-full p-4 md:p-6 space-y-4">
@@ -308,15 +368,65 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
             </p>
           </div>
 
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-2">
-            El consumo todavía no está conectado. Por ahora se muestran las bolsas incluidas en el contrato.
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p className="text-gray-500">
+              {cargandoConsumo
+                ? 'Cargando consumo...'
+                : consumo
+                  ? `Consumo de WhatsApp (Bird) hasta ${consumo.ultimoEnvio ? new Date(consumo.ultimoEnvio).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' }) : 'hoy'}. Se actualiza cada noche.`
+                  : null}
+              {errorConsumo && <span className="text-red-600">{errorConsumo}</span>}
+            </p>
+            <button
+              type="button"
+              onClick={() => cargarConsumo(true)}
+              disabled={cargandoConsumo}
+              className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+            >
+              Actualizar
+            </button>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {BOLSAS.map((b) => (
+            {bolsas.map((b) => (
               <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' ? extraMensajes : 0} />
             ))}
           </div>
+
+          {consumo && (
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="bg-white border border-gray-200 rounded-xl p-5 lg:col-span-2 space-y-3">
+                <h4 className="text-base font-semibold text-gray-900">Mensajes enviados por día</h4>
+                <EnviosPorDia porDia={consumo.porDia} />
+              </div>
+              <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+                <div>
+                  <h4 className="text-base font-semibold text-gray-900">Plantillas más enviadas</h4>
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {consumo.topPlantillas.map((p) => (
+                      <li key={p.plantilla} className="flex justify-between gap-3">
+                        <span className="text-gray-700 truncate" title={p.plantilla}>{p.plantilla}</span>
+                        <span className="font-semibold text-gray-900 shrink-0">{fmt(p.mensajes)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold text-gray-900">Origen del envío</h4>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {Object.entries(consumo.porOrigen)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([origen, n]) => (
+                        <li key={origen} className="flex justify-between gap-3">
+                          <span className="text-gray-700">{origen}</span>
+                          <span className="font-semibold text-gray-900">{fmt(n)}</span>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="bg-white border border-gray-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>

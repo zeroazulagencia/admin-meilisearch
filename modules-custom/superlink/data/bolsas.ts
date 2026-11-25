@@ -25,7 +25,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 300_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'WhatsApp template, email y SMS. El límite de WhatsApp depende de Meta.',
+    nota: 'El consumo cuenta las plantillas de WhatsApp enviadas por Bird. SMS (LabsMobile) y correos aún no se suman.',
   },
   {
     id: 'contactos',
@@ -34,6 +34,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 100_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
+    nota: 'Contactos únicos que recibieron al menos un mensaje este mes.',
   },
   {
     id: 'agentes',
