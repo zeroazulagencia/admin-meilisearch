@@ -74,7 +74,7 @@ async function listarCanales(auth: string, workspace: string): Promise<Canal[]> 
 const TABLA_REGISTRO_N8N = 'Ks9S5jj0ZNnxiGel';
 
 const CANALES_EXTERNOS = [
-  { id: 'labsmobile-sms', canal: 'SMS', name: 'SMS LabsMobile', platformId: 'sms-labsmobile' },
+  { id: 'labsmobile-sms', canal: 'SMS', name: 'SMS', platformId: 'sms-labsmobile' },
   { id: 'smtp-email', canal: 'Email', name: 'Correo SMTP Fibracorp', platformId: 'email-smtp' },
 ];
 
