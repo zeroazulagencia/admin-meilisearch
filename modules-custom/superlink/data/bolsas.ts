@@ -25,16 +25,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 300_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'Cada mensaje de la conversación cuenta: plantillas, campañas, bot, asesores y mensajes de los usuarios. También cuentan los envíos fallidos. Y las ejecuciones de flujos consumen saldo.',
-  },
-  {
-    id: 'mensajes-sin-cliente',
-    nombre: 'Outbound',
-    unidad: 'mensajes',
-    incluido: 300_000,
-    consumido: null,
-    plan: 'Plataforma de Marketing',
-    nota: 'Solo incluye mensajes salientes.',
+    nota: 'Solo incluye mensajes salientes: plantillas, campañas, bot y asesores. También cuentan los envíos fallidos. Y las ejecuciones de flujos consumen saldo.',
   },
   {
     id: 'contactos',
