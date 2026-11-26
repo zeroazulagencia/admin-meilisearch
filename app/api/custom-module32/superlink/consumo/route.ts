@@ -9,6 +9,8 @@ export const dynamic = 'force-dynamic';
 // Tabla de n8n con las plantillas de WhatsApp enviadas (trae el nombre de la plantilla, que Bird no da).
 const TABLA_APERTURAS = 'Ks9S5jj0ZNnxiGel';
 const CACHE_MS = 10 * 60 * 1000;
+// Cada ejecución de un flujo de Bird cuenta como 3 mensajes de la bolsa
+const MENSAJES_POR_FLUJO = 3;
 const cachePlantillas = new Map<string, { at: number; data: { plantilla: string; mensajes: number }[] }>();
 
 interface FilaDia {
@@ -117,6 +119,13 @@ export async function GET(req: NextRequest) {
       [mes]
     );
 
+    const [filasFlujos] = await query<{ dia: string; flujo_id: string; flujo_nombre: string | null; canal_nombre: string | null; ejecuciones: number }>(
+      `SELECT DATE_FORMAT(dia, '%Y-%m-%d') AS dia, flujo_id, flujo_nombre, canal_nombre, ejecuciones
+         FROM modulos_superlink_35_flujos_dia
+        WHERE DATE_FORMAT(dia, '%Y-%m') = ?`,
+      [mes]
+    );
+
     const totales = { exitosos: 0, fallidos: 0, plantillas: 0, marketing: 0, servicio: 0, utilidad: 0, entrantes: 0 };
     const porDia: Record<string, number> = {};
     const porCanal: Record<string, { canal: string; tipo: string; mensajes: number; enviados: number; recibidos: number; fallidos: number }> = {};
@@ -148,6 +157,18 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const flujos: Record<string, { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }> = {};
+    let ejecucionesFlujos = 0;
+    for (const f of filasFlujos) {
+      const n = Number(f.ejecuciones) || 0;
+      ejecucionesFlujos += n;
+      porDia[f.dia] = (porDia[f.dia] || 0) + n * MENSAJES_POR_FLUJO;
+      const fl = (flujos[f.flujo_id] ||= { flujo: f.flujo_nombre || f.flujo_id, canal: f.canal_nombre, ejecuciones: 0, mensajes: 0 });
+      fl.ejecuciones += n;
+      fl.mensajes += n * MENSAJES_POR_FLUJO;
+    }
+    const mensajesFlujos = ejecucionesFlujos * MENSAJES_POR_FLUJO;
+
     return NextResponse.json({
       success: true,
       listo: true,
@@ -158,7 +179,10 @@ export async function GET(req: NextRequest) {
       consumo: {
         mes,
         fuente: 'bird',
-        mensajes: totales.exitosos + totales.fallidos + totales.entrantes,
+        mensajes: totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos,
+        mensajesFlujos,
+        ejecucionesFlujos,
+        flujos: Object.values(flujos).sort((a, b) => b.ejecuciones - a.ejecuciones),
         enviados: totales.exitosos + totales.fallidos,
         recibidos: totales.entrantes,
         contactos: Number(contactos?.n || 0),

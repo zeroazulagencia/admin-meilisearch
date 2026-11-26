@@ -70,6 +70,48 @@ async function listarCanales(auth: string, workspace: string): Promise<Canal[]> 
   return canales;
 }
 
+interface Flujo {
+  id: string;
+  name?: string;
+  trigger?: { data?: { channelId?: string; channelIDs?: string[] } };
+}
+
+async function listarFlujos(auth: string, workspace: string): Promise<Flujo[]> {
+  const flujos: Flujo[] = [];
+  let token: string | undefined;
+  for (let i = 0; i < 20; i++) {
+    const d = await birdGet(auth, `/workspaces/${workspace}/flows`, { limit: '100', ...(token ? { pageToken: token } : {}) });
+    flujos.push(...(d.results || []));
+    token = d.nextPageToken;
+    if (!token || !d.results?.length) break;
+  }
+  return flujos;
+}
+
+/**
+ * Cuenta por día (Bogotá) las ejecuciones de un flujo entre startAt y endAt.
+ * Bird entrega las ejecuciones de la más reciente a la más antigua.
+ */
+async function contarEjecuciones(auth: string, workspace: string, flujoId: string, startAt: string, endAt: string) {
+  const porDia = new Map<string, number>();
+  let token: string | undefined;
+  for (let i = 0; i < 5000; i++) {
+    const d = await birdGet(auth, `/workspaces/${workspace}/flows/${flujoId}/runs`, {
+      limit: '100', ...(token ? { pageToken: token } : {}),
+    });
+    let terminado = false;
+    for (const r of d.results || []) {
+      if (r.createdAt < startAt) { terminado = true; break; }
+      if (r.createdAt >= endAt) continue;
+      const dia = diaBogota(r.createdAt);
+      porDia.set(dia, (porDia.get(dia) || 0) + 1);
+    }
+    token = d.nextPageToken;
+    if (terminado || !token || !d.results?.length) break;
+  }
+  return porDia;
+}
+
 // Tabla de n8n donde los flujos de SuperLink registran cada envío (WhatsApp, SMS y correo)
 const TABLA_REGISTRO_N8N = 'Ks9S5jj0ZNnxiGel';
 
@@ -247,6 +289,16 @@ export async function sincronizarBird(desde: string, hasta: string) {
         porDiaCanal.set(clave, acc);
       }
     }
+    // Ejecuciones de los flujos de Bird: cada una cuenta como 3 mensajes (se multiplica al consultar)
+    const nombreCanal = new Map(canales.map((c) => [c.id, c.name || null]));
+    const ejecuciones: { dia: string; flujo: Flujo; canal: string | null; n: number }[] = [];
+    for (const flujo of await listarFlujos(auth, workspace)) {
+      const canalId = flujo.trigger?.data?.channelId || flujo.trigger?.data?.channelIDs?.[0];
+      const canal = canalId ? nombreCanal.get(canalId) || null : null;
+      const porDia = await contarEjecuciones(auth, workspace, flujo.id, startAt, endAt);
+      for (const [dia, n] of Array.from(porDia.entries())) ejecuciones.push({ dia, flujo, canal, n });
+    }
+
     canales.push(...CANALES_EXTERNOS.map((c) => ({ id: c.id, name: c.name, platformId: c.platformId })));
 
     // Se escribe todo en una transacción: el módulo nunca ve una carga a medias
@@ -264,6 +316,14 @@ export async function sincronizarBird(desde: string, hasta: string) {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [dia, canalId, c?.name || null, c?.platformId || null, acc.salientes, acc.exitosos, acc.fallidos,
             acc.plantillas, acc.marketing, acc.servicio, acc.utilidad, acc.entrantes]
+        );
+      }
+      await conn.query('DELETE FROM modulos_superlink_35_flujos_dia WHERE dia BETWEEN ? AND ?', [desde, hasta]);
+      for (const e of ejecuciones) {
+        await conn.query(
+          `INSERT INTO modulos_superlink_35_flujos_dia (dia, flujo_id, flujo_nombre, canal_nombre, ejecuciones)
+           VALUES (?, ?, ?, ?, ?)`,
+          [e.dia, e.flujo.id, (e.flujo.name || '').slice(0, 255) || null, e.canal, e.n]
         );
       }
       const lista = Array.from(contactos);

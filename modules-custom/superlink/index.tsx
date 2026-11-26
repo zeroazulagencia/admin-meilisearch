@@ -310,6 +310,9 @@ interface Consumo {
   recibidos: number;
   porCanal: { canal: string; tipo: string; mensajes: number; enviados: number; recibidos: number; fallidos: number }[];
   porDia: { dia: string; mensajes: number }[];
+  mensajesFlujos?: number;
+  ejecucionesFlujos?: number;
+  flujos?: { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }[];
   topPlantillas: { plantilla: string; mensajes: number }[];
   ultimaSync: string | null;
 }
@@ -576,6 +579,16 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                     valor: c.mensajes,
                   }))}
                 />
+                {(consumo.flujos?.length ?? 0) > 0 && (
+                  <ListaValores
+                    titulo="Mensajes por flujo"
+                    items={(consumo.flujos || []).map((f) => ({
+                      nombre: f.flujo,
+                      detalle: `${f.canal ? `${f.canal} · ` : ''}${fmt(f.ejecuciones)} ejecuciones x 3 mensajes`,
+                      valor: f.mensajes,
+                    }))}
+                  />
+                )}
                 <ListaValores
                   titulo="Categoría de WhatsApp"
                   items={Object.entries(consumo.categorias)
