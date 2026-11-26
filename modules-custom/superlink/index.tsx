@@ -285,6 +285,29 @@ function ConfigTab() {
         </div>
       </div>
 
+      <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+        <div>
+          <h3 className="font-semibold text-gray-900">Cargos convertidos a mensajes</h3>
+          <p className="text-sm text-gray-500">
+            Los números y las reaperturas se suman a la bolsa como los mensajes que valen lo mismo.
+          </p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Campo
+            label="Precio promedio por mensaje (USD)"
+            value={config['precio_mensaje_usd'] || ''}
+            onChange={set('precio_mensaje_usd')}
+            placeholder="0.0045"
+          />
+          <Campo
+            label="Costo por reapertura (EUR)"
+            value={config['costo_reapertura_eur'] || ''}
+            onChange={set('costo_reapertura_eur')}
+            placeholder="0.0105"
+          />
+        </div>
+      </div>
+
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -313,6 +336,7 @@ interface Consumo {
   mensajesFlujos?: number;
   ejecucionesFlujos?: number;
   flujos?: { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }[];
+  cargos?: { concepto: string; detalle: string; eur: number; mensajes: number }[];
   topPlantillas: { plantilla: string; mensajes: number }[];
   ultimaSync: string | null;
 }
@@ -587,6 +611,12 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                       detalle: `${f.canal ? `${f.canal} · ` : ''}${fmt(f.ejecuciones)} ejecuciones x 3 mensajes`,
                       valor: f.mensajes,
                     }))}
+                  />
+                )}
+                {(consumo.cargos?.length ?? 0) > 0 && (
+                  <ListaValores
+                    titulo="Cargos convertidos a mensajes"
+                    items={(consumo.cargos || []).map((c) => ({ nombre: c.concepto, detalle: c.detalle, valor: c.mensajes }))}
                   />
                 )}
                 <ListaValores

@@ -11,6 +11,11 @@ const TABLA_APERTURAS = 'Ks9S5jj0ZNnxiGel';
 const CACHE_MS = 10 * 60 * 1000;
 // Cada ejecución de un flujo de Bird cuenta como 3 mensajes de la bolsa
 const MENSAJES_POR_FLUJO = 3;
+// Precio promedio por mensaje: paquete adicional del contrato (USD 90 / 20.000 mensajes)
+const PRECIO_MENSAJE_USD = 0.0045;
+const TASA_EUR_USD = 1.09;
+// Costo de cada reapertura (plantilla de marketing) según la factura de Bird de octubre: 3,46 EUR / 328
+const COSTO_REAPERTURA_EUR = 0.0105;
 const cachePlantillas = new Map<string, { at: number; data: { plantilla: string; mensajes: number }[] }>();
 
 interface FilaDia {
@@ -169,6 +174,41 @@ export async function GET(req: NextRequest) {
     }
     const mensajesFlujos = ejecucionesFlujos * MENSAJES_POR_FLUJO;
 
+    // Cargos de Bird convertidos a mensajes según el precio promedio por mensaje (USD)
+    const [precioCfg, tasaCfg, reaperturaCfg, numerosCfg] = await Promise.all([
+      getModuleConfig('precio_mensaje_usd'),
+      getModuleConfig('tasa_eur_usd'),
+      getModuleConfig('costo_reapertura_eur'),
+      getModuleConfig('bird_numeros'),
+    ]);
+    const precioMensajeUsd = Number(precioCfg) > 0 ? Number(precioCfg) : PRECIO_MENSAJE_USD;
+    const tasaEurUsd = Number(tasaCfg) > 0 ? Number(tasaCfg) : TASA_EUR_USD;
+    const costoReaperturaEur = Number(reaperturaCfg) > 0 ? Number(reaperturaCfg) : COSTO_REAPERTURA_EUR;
+    const eurTxt = (v: number) => v.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const aMensajes = (eur: number) => Math.round((eur * tasaEurUsd) / precioMensajeUsd);
+    let numeros: { numero: string; tipo: string; eur: number }[] = [];
+    try { numeros = JSON.parse(numerosCfg || '[]'); } catch { numeros = []; }
+    const cargos: { concepto: string; detalle: string; eur: number; mensajes: number }[] = [];
+    for (const n of numeros) {
+      if (!n.eur) continue;
+      cargos.push({
+        concepto: `Número ${n.numero}`,
+        detalle: `${n.tipo === 'tollfree' ? 'Línea gratuita' : 'Línea local'} · ${eurTxt(n.eur)} EUR al mes`,
+        eur: n.eur,
+        mensajes: aMensajes(n.eur),
+      });
+    }
+    if (totales.marketing > 0) {
+      const eur = totales.marketing * costoReaperturaEur;
+      cargos.push({
+        concepto: 'Reaperturas de WhatsApp',
+        detalle: `${totales.marketing.toLocaleString('es-CO')} plantillas de marketing · ${eurTxt(eur)} EUR`,
+        eur,
+        mensajes: aMensajes(eur),
+      });
+    }
+    const mensajesCargos = cargos.reduce((a, c) => a + c.mensajes, 0);
+
     return NextResponse.json({
       success: true,
       listo: true,
@@ -179,7 +219,11 @@ export async function GET(req: NextRequest) {
       consumo: {
         mes,
         fuente: 'bird',
-        mensajes: totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos,
+        mensajes: totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos + mensajesCargos,
+        mensajesCargos,
+        cargos,
+        precioMensajeUsd,
+        tasaEurUsd,
         mensajesFlujos,
         ejecucionesFlujos,
         flujos: Object.values(flujos).sort((a, b) => b.ejecuciones - a.ejecuciones),

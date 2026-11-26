@@ -299,6 +299,26 @@ export async function sincronizarBird(desde: string, hasta: string) {
       for (const [dia, n] of Array.from(porDia.entries())) ejecuciones.push({ dia, flujo, canal, n });
     }
 
+    // Números de la cuenta con su cargo mensual, y tasa EUR a USD para convertir cargos a mensajes
+    try {
+      const nums = await birdGet(auth, `/workspaces/${workspace}/numbers`, { limit: '100' });
+      const numeros = (nums.results || []).map((n: any) => ({
+        numero: n.number,
+        tipo: n.type,
+        eur: n.monthlyRecurringPrice ? n.monthlyRecurringPrice.amount * Math.pow(10, n.monthlyRecurringPrice.exponent) : 0,
+      }));
+      await setModuleConfig('bird_numeros', JSON.stringify(numeros));
+    } catch (e: any) {
+      console.error('[SUPERLINK-BIRD-NUMEROS]', e?.message || e);
+    }
+    try {
+      const res = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD', { cache: 'no-store' });
+      const tasa = res.ok ? (await res.json())?.rates?.USD : null;
+      if (typeof tasa === 'number' && tasa > 0) await setModuleConfig('tasa_eur_usd', String(tasa));
+    } catch (e: any) {
+      console.error('[SUPERLINK-TASA]', e?.message || e);
+    }
+
     canales.push(...CANALES_EXTERNOS.map((c) => ({ id: c.id, name: c.name, platformId: c.platformId })));
 
     // Se escribe todo en una transacción: el módulo nunca ve una carga a medias
