@@ -5,7 +5,7 @@
 #   ./tmp/deploy_modulo1_omitidos.sh
 
 KEY="${1:-/Users/admin/Documents/keys/zero.pem}"
-HOST="root@89.167.79.168"
+HOST="root@89.167.43.73"
 REMOTE_BASE="${2:-/var/www/workers.zeroazul.com}"
 # Uso: ./tmp/deploy_modulo1_omitidos.sh [ruta_key] [ruta_proyecto_remoto]
 

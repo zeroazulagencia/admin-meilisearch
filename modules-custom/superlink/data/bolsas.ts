@@ -29,12 +29,12 @@ export const BOLSAS: Bolsa[] = [
   },
   {
     id: 'mensajes-sin-cliente',
-    nombre: 'Mensajes sin los del cliente',
+    nombre: 'Outbound',
     unidad: 'mensajes',
     incluido: 300_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'Los mismos mensajes, sin contar los que escribe el cliente o usuario. Sí cuentan plantillas, campañas, bot, asesores en conversaciones abiertas, envíos fallidos, flujos y cargos.',
+    nota: 'Solo incluye mensajes salientes.',
   },
   {
     id: 'contactos',
