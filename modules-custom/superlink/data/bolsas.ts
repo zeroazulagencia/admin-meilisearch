@@ -28,6 +28,15 @@ export const BOLSAS: Bolsa[] = [
     nota: 'Cada mensaje de la conversación cuenta: plantillas, campañas, bot, asesores y mensajes de los usuarios. También cuentan los envíos fallidos. Y las ejecuciones de flujos consumen saldo.',
   },
   {
+    id: 'mensajes-sin-cliente',
+    nombre: 'Mensajes sin los del cliente',
+    unidad: 'mensajes',
+    incluido: 300_000,
+    consumido: null,
+    plan: 'Plataforma de Marketing',
+    nota: 'Los mismos mensajes, sin contar los que escribe el cliente o usuario. Sí cuentan plantillas, campañas, bot, asesores en conversaciones abiertas, envíos fallidos, flujos y cargos.',
+  },
+  {
     id: 'contactos',
     nombre: 'Contactos',
     unidad: 'contactos',

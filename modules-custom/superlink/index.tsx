@@ -332,6 +332,7 @@ function ConfigTab() {
 interface Consumo {
   mes: string;
   mensajes: number;
+  mensajesSinCliente?: number;
   contactos: number;
   fallidos: number;
   categorias: Record<string, number>;
@@ -506,6 +507,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
   const bolsas: Bolsa[] = BOLSAS.map((b) => {
     if (!consumo) return b;
     if (b.id === 'mensajes') return { ...b, consumido: consumo.mensajes };
+    if (b.id === 'mensajes-sin-cliente') return { ...b, consumido: consumo.mensajesSinCliente ?? null };
     if (b.id === 'contactos') return { ...b, consumido: consumo.contactos };
     if (b.id === 'agentes') return { ...b, consumido: consumo.agentes ?? null };
     if (b.id === 'flujos') return { ...b, consumido: consumo.flujosEnUso ?? null };
@@ -591,9 +593,9 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
           )}
 
           {consumo && !sincronizando && (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {bolsas.map((b) => (
-              <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' ? extraMensajes : 0} />
+              <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' || b.id === 'mensajes-sin-cliente' ? extraMensajes : 0} />
             ))}
           </div>
           )}

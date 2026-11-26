@@ -236,6 +236,8 @@ export async function GET(req: NextRequest) {
         mes,
         fuente: 'bird',
         mensajes: x(totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos + mensajesCargos),
+        // Igual que mensajes pero sin los que escribe el cliente o usuario
+        mensajesSinCliente: x(totales.exitosos + totales.fallidos + mensajesFlujos + mensajesCargos),
         mensajesCargos: x(mensajesCargos),
         cargos: cargos.map((c) => ({ ...c, mensajes: x(c.mensajes) })),
         precioMensajeUsd,
