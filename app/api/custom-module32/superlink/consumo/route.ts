@@ -13,6 +13,7 @@ const CACHE_MS = 10 * 60 * 1000;
 const MENSAJES_POR_FLUJO = 3;
 // Precio promedio por mensaje: paquete adicional del contrato (USD 90 / 20.000 mensajes)
 const PRECIO_MENSAJE_USD = 0.0045;
+const MULTIPLICADOR_MENSAJES = 1.2;
 const TASA_EUR_USD = 1.09;
 // Costo de cada reapertura (plantilla de marketing) según la factura de Bird de octubre: 3,46 EUR / 328
 const COSTO_REAPERTURA_EUR = 0.0105;
@@ -217,6 +218,11 @@ export async function GET(req: NextRequest) {
     }
     const mensajesCargos = cargos.reduce((a, c) => a + c.mensajes, 0);
 
+    // Margen de utilidad: cada mensaje se cobra multiplicado por este factor (1,2 por defecto)
+    const factorCfg = Number(await getModuleConfig('multiplicador_mensajes'));
+    const factor = factorCfg > 0 ? factorCfg : MULTIPLICADOR_MENSAJES;
+    const x = (n: number) => Math.round(n * factor);
+
     return NextResponse.json({
       success: true,
       listo: true,
@@ -227,34 +233,38 @@ export async function GET(req: NextRequest) {
       consumo: {
         mes,
         fuente: 'bird',
-        mensajes: totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos + mensajesCargos,
-        mensajesCargos,
-        cargos,
+        mensajes: x(totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos + mensajesCargos),
+        mensajesCargos: x(mensajesCargos),
+        cargos: cargos.map((c) => ({ ...c, mensajes: x(c.mensajes) })),
         precioMensajeUsd,
         tasaEurUsd,
-        mensajesFlujos,
+        mensajesFlujos: x(mensajesFlujos),
         ejecucionesFlujos,
-        flujos: Object.values(flujos).sort((a, b) => b.ejecuciones - a.ejecuciones),
-        enviados: totales.exitosos + totales.fallidos,
-        recibidos: totales.entrantes,
+        flujos: Object.values(flujos)
+          .sort((a, b) => b.ejecuciones - a.ejecuciones)
+          .map((f) => ({ ...f, mensajes: x(f.mensajes) })),
+        enviados: x(totales.exitosos + totales.fallidos),
+        recibidos: x(totales.entrantes),
         contactos: Number(contactosCfg) > 0 ? Number(contactosCfg) : Number(contactos?.n || 0),
         contactosContactadosMes: Number(contactos?.n || 0),
         agentes: agentes.length,
         listaAgentes: agentes,
         flujosEnUso: Object.keys(flujos).length,
         flujosActivos: Number(flujosActivosCfg) || 0,
-        fallidos: totales.fallidos,
+        fallidos: x(totales.fallidos),
         categorias: {
-          Marketing: totales.marketing,
-          Servicio: totales.servicio,
-          'Utilidad / autenticación': totales.utilidad,
-          'Sin categoría': Math.max(totales.exitosos - totales.marketing - totales.servicio - totales.utilidad, 0),
+          Marketing: x(totales.marketing),
+          Servicio: x(totales.servicio),
+          'Utilidad / autenticación': x(totales.utilidad),
+          'Sin categoría': x(Math.max(totales.exitosos - totales.marketing - totales.servicio - totales.utilidad, 0)),
         },
-        porCanal: Object.values(porCanal).sort((a, b) => b.mensajes - a.mensajes),
+        porCanal: Object.values(porCanal)
+          .sort((a, b) => b.mensajes - a.mensajes)
+          .map((c) => ({ ...c, mensajes: x(c.mensajes), enviados: x(c.enviados), recibidos: x(c.recibidos), fallidos: x(c.fallidos) })),
         porDia: Object.entries(porDia)
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([dia, mensajes]) => ({ dia, mensajes })),
-        topPlantillas: await topPlantillas(mes),
+          .map(([dia, mensajes]) => ({ dia, mensajes: x(mensajes) })),
+        topPlantillas: (await topPlantillas(mes)).map((t) => ({ ...t, mensajes: x(t.mensajes) })),
         ultimaSync,
       },
     });

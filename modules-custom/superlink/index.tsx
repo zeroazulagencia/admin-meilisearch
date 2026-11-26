@@ -305,6 +305,12 @@ function ConfigTab() {
             onChange={set('costo_reapertura_eur')}
             placeholder="0.0105"
           />
+          <Campo
+            label="Multiplicador de mensajes (utilidad)"
+            value={config['multiplicador_mensajes'] || ''}
+            onChange={set('multiplicador_mensajes')}
+            placeholder="1.2"
+          />
         </div>
       </div>
 
@@ -612,7 +618,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                     titulo="Mensajes por flujo"
                     items={(consumo.flujos || []).map((f) => ({
                       nombre: f.flujo,
-                      detalle: `${f.canal ? `${f.canal} · ` : ''}${fmt(f.ejecuciones)} ejecuciones x 3 mensajes`,
+                      detalle: `${f.canal ? `${f.canal} · ` : ''}${fmt(f.ejecuciones)} ejecuciones`,
                       valor: f.mensajes,
                     }))}
                   />
