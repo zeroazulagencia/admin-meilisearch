@@ -336,6 +336,8 @@ interface Consumo {
   mensajesFlujos?: number;
   ejecucionesFlujos?: number;
   flujos?: { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }[];
+  agentes?: number;
+  flujosEnUso?: number;
   cargos?: { concepto: string; detalle: string; eur: number; mensajes: number }[];
   topPlantillas: { plantilla: string; mensajes: number }[];
   ultimaSync: string | null;
@@ -499,6 +501,8 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
     if (!consumo) return b;
     if (b.id === 'mensajes') return { ...b, consumido: consumo.mensajes };
     if (b.id === 'contactos') return { ...b, consumido: consumo.contactos };
+    if (b.id === 'agentes') return { ...b, consumido: consumo.agentes ?? null };
+    if (b.id === 'flujos') return { ...b, consumido: consumo.flujosEnUso ?? null };
     return b;
   });
 

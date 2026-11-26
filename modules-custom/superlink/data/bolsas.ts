@@ -34,7 +34,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 100_000,
     consumido: null,
     plan: 'Plataforma de Marketing',
-    nota: 'Contactos únicos que recibieron al menos un mensaje este mes en Bird.',
+    nota: 'Total de contactos guardados en Bird. Se actualiza cada 6 horas.',
   },
   {
     id: 'agentes',
@@ -43,6 +43,7 @@ export const BOLSAS: Bolsa[] = [
     incluido: 10,
     consumido: null,
     plan: 'Alcance base',
+    nota: 'Usuarios agentes creados en Bird. El agente de IA no ocupa cupo.',
   },
   {
     id: 'flujos',
@@ -51,5 +52,6 @@ export const BOLSAS: Bolsa[] = [
     incluido: 3,
     consumido: null,
     plan: 'Plataforma de Soporte',
+    nota: 'Flujos de Bird con ejecuciones en el mes.',
   },
 ];

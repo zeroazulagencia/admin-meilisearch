@@ -175,6 +175,14 @@ export async function GET(req: NextRequest) {
     const mensajesFlujos = ejecucionesFlujos * MENSAJES_POR_FLUJO;
 
     // Cargos de Bird convertidos a mensajes según el precio promedio por mensaje (USD)
+    const [contactosCfg, agentesCfg, flujosActivosCfg] = await Promise.all([
+      getModuleConfig('bird_contactos_total'),
+      getModuleConfig('bird_agentes'),
+      getModuleConfig('bird_flujos_activos'),
+    ]);
+    let agentes: { nombre: string; estado: string }[] = [];
+    try { agentes = JSON.parse(agentesCfg || '[]'); } catch { agentes = []; }
+
     const [precioCfg, tasaCfg, reaperturaCfg, numerosCfg] = await Promise.all([
       getModuleConfig('precio_mensaje_usd'),
       getModuleConfig('tasa_eur_usd'),
@@ -229,7 +237,12 @@ export async function GET(req: NextRequest) {
         flujos: Object.values(flujos).sort((a, b) => b.ejecuciones - a.ejecuciones),
         enviados: totales.exitosos + totales.fallidos,
         recibidos: totales.entrantes,
-        contactos: Number(contactos?.n || 0),
+        contactos: Number(contactosCfg) > 0 ? Number(contactosCfg) : Number(contactos?.n || 0),
+        contactosContactadosMes: Number(contactos?.n || 0),
+        agentes: agentes.length,
+        listaAgentes: agentes,
+        flujosEnUso: Object.keys(flujos).length,
+        flujosActivos: Number(flujosActivosCfg) || 0,
         fallidos: totales.fallidos,
         categorias: {
           Marketing: totales.marketing,

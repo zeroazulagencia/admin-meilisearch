@@ -292,11 +292,44 @@ export async function sincronizarBird(desde: string, hasta: string) {
     // Ejecuciones de los flujos de Bird: cada una cuenta como 3 mensajes (se multiplica al consultar)
     const nombreCanal = new Map(canales.map((c) => [c.id, c.name || null]));
     const ejecuciones: { dia: string; flujo: Flujo; canal: string | null; n: number }[] = [];
-    for (const flujo of await listarFlujos(auth, workspace)) {
+    const todosFlujos = await listarFlujos(auth, workspace);
+    await setModuleConfig('bird_flujos_activos', String(todosFlujos.filter((f: any) => f.status === 'active').length));
+    for (const flujo of todosFlujos) {
       const canalId = flujo.trigger?.data?.channelId || flujo.trigger?.data?.channelIDs?.[0];
       const canal = canalId ? nombreCanal.get(canalId) || null : null;
       const porDia = await contarEjecuciones(auth, workspace, flujo.id, startAt, endAt);
       for (const [dia, n] of Array.from(porDia.entries())) ejecuciones.push({ dia, flujo, canal, n });
+    }
+
+    // Agentes humanos del workspace (el agente de IA no ocupa cupo de usuario)
+    try {
+      const ag = await birdGet(auth, `/workspaces/${workspace}/agents`, { limit: '100' });
+      const agentes = (ag.results || [])
+        .filter((a: any) => a.type === 'user')
+        .map((a: any) => ({ nombre: a.name, estado: a.status }));
+      await setModuleConfig('bird_agentes', JSON.stringify(agentes));
+    } catch (e: any) {
+      console.error('[SUPERLINK-BIRD-AGENTES]', e?.message || e);
+    }
+
+    // Total de contactos de la base: Bird no da el total, hay que recorrerlos (unos 3 minutos),
+    // por eso se recalcula como máximo cada 6 horas
+    try {
+      const ultimo = Date.parse((await getModuleConfig('bird_contactos_at')) || '');
+      if (!ultimo || Date.now() - ultimo > 6 * 60 * 60 * 1000) {
+        let total = 0;
+        let token: string | undefined;
+        for (let i = 0; i < 5000; i++) {
+          const d = await birdGet(auth, `/workspaces/${workspace}/contacts`, { limit: '100', ...(token ? { pageToken: token } : {}) });
+          total += (d.results || []).length;
+          token = d.nextPageToken;
+          if (!token || !d.results?.length) break;
+        }
+        await setModuleConfig('bird_contactos_total', String(total));
+        await setModuleConfig('bird_contactos_at', new Date().toISOString());
+      }
+    } catch (e: any) {
+      console.error('[SUPERLINK-BIRD-CONTACTOS]', e?.message || e);
     }
 
     // Números de la cuenta con su cargo mensual, y tasa EUR a USD para convertir cargos a mensajes
