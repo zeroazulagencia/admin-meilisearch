@@ -599,43 +599,23 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
           )}
 
           {consumo && !sincronizando && (
-            <div className="grid gap-4 lg:grid-cols-3">
-              <div className="bg-white border border-gray-200 rounded-xl p-5 lg:col-span-2 space-y-3">
-                <h4 className="text-base font-semibold text-gray-900">Mensajes por día</h4>
-                <EnviosPorDia porDia={consumo.porDia} />
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-5">
-                <ListaValores
-                  titulo="Mensajes por canal"
-                  items={consumo.porCanal.map((c) => ({
-                    nombre: c.canal,
-                    detalle: `${c.tipo} · ${fmt(c.enviados)} enviados, ${fmt(c.recibidos)} recibidos`,
-                    valor: c.mensajes,
-                  }))}
-                />
-                {(consumo.flujos?.length ?? 0) > 0 && (
-                  <ListaValores
-                    titulo="Mensajes por flujo"
-                    items={(consumo.flujos || []).map((f) => ({
-                      nombre: f.flujo,
-                      detalle: `${f.canal ? `${f.canal} · ` : ''}${fmt(f.ejecuciones)} ejecuciones`,
-                      valor: f.mensajes,
-                    }))}
-                  />
-                )}
-                {(consumo.cargos?.length ?? 0) > 0 && (
-                  <ListaValores
-                    titulo="Cargos convertidos a mensajes"
-                    items={(consumo.cargos || []).map((c) => ({ nombre: c.concepto, detalle: c.detalle, valor: c.mensajes }))}
-                  />
-                )}
-                <ListaValores
-                  titulo="Categoría de WhatsApp"
-                  items={Object.entries(consumo.categorias)
-                    .filter(([, n]) => n > 0)
-                    .map(([nombre, valor]) => ({ nombre, valor }))}
-                />
-              </div>
+            <div className="text-xs text-gray-500 space-y-1 px-1">
+              <p className="font-medium text-gray-600">Usado este mes</p>
+              <p>Canales: {consumo.porCanal.map((c) => `${c.canal} (${c.tipo})`).join(', ')}.</p>
+              {(consumo.flujos?.length ?? 0) > 0 && (
+                <p>Flujos: {(consumo.flujos || []).map((f) => (f.canal ? `${f.flujo} (${f.canal})` : f.flujo)).join(', ')}.</p>
+              )}
+              {(consumo.cargos?.length ?? 0) > 0 && (
+                <p>Cargos convertidos a mensajes: {(consumo.cargos || []).map((c) => c.concepto).join(', ')}.</p>
+              )}
+              <p>
+                Categorías de WhatsApp:{' '}
+                {Object.entries(consumo.categorias)
+                  .filter(([nombre, n]) => n > 0 && nombre !== 'Sin categoría')
+                  .map(([nombre]) => nombre)
+                  .join(', ')}
+                .
+              </p>
             </div>
           )}
 
@@ -646,31 +626,6 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
                 items={consumo.topPlantillas.map((p) => ({ nombre: p.plantilla, valor: p.mensajes }))}
               />
             </div>
-          )}
-
-          {consumo && !sincronizando && (
-          <div className="bg-white border border-gray-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h4 className="text-base font-semibold text-gray-900">Paquete de mensajes adicional</h4>
-              <p className="text-sm text-gray-500">
-                Se activa cuando el consumo del mes supera los mensajes incluidos.
-              </p>
-            </div>
-            <div className="flex gap-6 text-sm">
-              <div>
-                <p className="text-gray-500">Paquete</p>
-                <p className="font-semibold text-gray-900">{fmt(PAQUETE_EXTRA.mensajes)} mensajes</p>
-              </div>
-              <div>
-                <p className="text-gray-500">Valor</p>
-                <p className="font-semibold text-gray-900">USD {PAQUETE_EXTRA.precioUsd}</p>
-              </div>
-              <div>
-                <p className="text-gray-500">Comprados este mes</p>
-                <p className="font-semibold text-gray-900">{PAQUETE_EXTRA.adquiridosEsteMes}</p>
-              </div>
-            </div>
-          </div>
           )}
         </div>
       )}
