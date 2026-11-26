@@ -74,6 +74,7 @@ interface Flujo {
   id: string;
   name?: string;
   trigger?: { data?: { channelId?: string; channelIDs?: string[] } };
+  publishedVersionStepCount?: number;
 }
 
 async function listarFlujos(auth: string, workspace: string): Promise<Flujo[]> {
@@ -289,7 +290,7 @@ export async function sincronizarBird(desde: string, hasta: string) {
         porDiaCanal.set(clave, acc);
       }
     }
-    // Ejecuciones de los flujos de Bird: cada una cuenta como 3 mensajes (se multiplica al consultar)
+    // Ejecuciones de los flujos de Bird: cada una cobra tantos mensajes como pasos tenga el flujo publicado
     const nombreCanal = new Map(canales.map((c) => [c.id, c.name || null]));
     const ejecuciones: { dia: string; flujo: Flujo; canal: string | null; n: number }[] = [];
     const todosFlujos = await listarFlujos(auth, workspace);
@@ -374,9 +375,9 @@ export async function sincronizarBird(desde: string, hasta: string) {
       await conn.query('DELETE FROM modulos_superlink_35_flujos_dia WHERE dia BETWEEN ? AND ?', [desde, hasta]);
       for (const e of ejecuciones) {
         await conn.query(
-          `INSERT INTO modulos_superlink_35_flujos_dia (dia, flujo_id, flujo_nombre, canal_nombre, ejecuciones)
-           VALUES (?, ?, ?, ?, ?)`,
-          [e.dia, e.flujo.id, (e.flujo.name || '').slice(0, 255) || null, e.canal, e.n]
+          `INSERT INTO modulos_superlink_35_flujos_dia (dia, flujo_id, flujo_nombre, canal_nombre, ejecuciones, pasos)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [e.dia, e.flujo.id, (e.flujo.name || '').slice(0, 255) || null, e.canal, e.n, Number(e.flujo.publishedVersionStepCount) || 0]
         );
       }
       const lista = Array.from(contactos);

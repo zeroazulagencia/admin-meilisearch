@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 // Tabla de n8n con las plantillas de WhatsApp enviadas (trae el nombre de la plantilla, que Bird no da).
 const TABLA_APERTURAS = 'Ks9S5jj0ZNnxiGel';
 const CACHE_MS = 10 * 60 * 1000;
-// Cada ejecución de un flujo de Bird cuenta como 3 mensajes de la bolsa
-const MENSAJES_POR_FLUJO = 3;
+// Cada ejecución de un flujo de Bird cobra un mensaje por paso (nodo) del flujo; 3 si no se conocen los pasos
+const PASOS_POR_DEFECTO = 3;
 // Precio promedio por mensaje: paquete adicional del contrato (USD 90 / 20.000 mensajes)
 const PRECIO_MENSAJE_USD = 0.0045;
 const MULTIPLICADOR_MENSAJES = 1.2;
@@ -125,8 +125,8 @@ export async function GET(req: NextRequest) {
       [mes]
     );
 
-    const [filasFlujos] = await query<{ dia: string; flujo_id: string; flujo_nombre: string | null; canal_nombre: string | null; ejecuciones: number }>(
-      `SELECT DATE_FORMAT(dia, '%Y-%m-%d') AS dia, flujo_id, flujo_nombre, canal_nombre, ejecuciones
+    const [filasFlujos] = await query<{ dia: string; flujo_id: string; flujo_nombre: string | null; canal_nombre: string | null; ejecuciones: number; pasos: number }>(
+      `SELECT DATE_FORMAT(dia, '%Y-%m-%d') AS dia, flujo_id, flujo_nombre, canal_nombre, ejecuciones, pasos
          FROM modulos_superlink_35_flujos_dia
         WHERE DATE_FORMAT(dia, '%Y-%m') = ?`,
       [mes]
@@ -165,15 +165,17 @@ export async function GET(req: NextRequest) {
 
     const flujos: Record<string, { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }> = {};
     let ejecucionesFlujos = 0;
+    let mensajesFlujos = 0;
     for (const f of filasFlujos) {
       const n = Number(f.ejecuciones) || 0;
+      const m = n * (Number(f.pasos) || PASOS_POR_DEFECTO);
       ejecucionesFlujos += n;
-      porDia[f.dia] = (porDia[f.dia] || 0) + n * MENSAJES_POR_FLUJO;
+      mensajesFlujos += m;
+      porDia[f.dia] = (porDia[f.dia] || 0) + m;
       const fl = (flujos[f.flujo_id] ||= { flujo: f.flujo_nombre || f.flujo_id, canal: f.canal_nombre, ejecuciones: 0, mensajes: 0 });
       fl.ejecuciones += n;
-      fl.mensajes += n * MENSAJES_POR_FLUJO;
+      fl.mensajes += m;
     }
-    const mensajesFlujos = ejecucionesFlujos * MENSAJES_POR_FLUJO;
 
     // Cargos de Bird convertidos a mensajes según el precio promedio por mensaje (USD)
     const [contactosCfg, agentesCfg, flujosActivosCfg] = await Promise.all([
