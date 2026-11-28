@@ -245,6 +245,11 @@ export async function sincronizarBird(desde: string, hasta: string) {
           const dia = diaBogota(m.createdAt);
           const clave = `${dia}|${canal.id}`;
           const acc = porDiaCanal.get(clave) || vacio();
+          // Los fallidos por falta de saldo en Bird no se cobran; los demás errores (Meta, número inválido) sí
+          if (m.direction === 'outgoing' && FALLIDOS.has(m.status) && /no credit/i.test(String(m.reason || ''))) {
+            porDiaCanal.set(clave, acc);
+            continue;
+          }
           if (m.direction === 'outgoing') {
             acc.salientes++;
             if (FALLIDOS.has(m.status)) {
