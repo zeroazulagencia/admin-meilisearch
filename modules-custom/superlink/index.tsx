@@ -289,7 +289,7 @@ function ConfigTab() {
         <div>
           <h3 className="font-semibold text-gray-900">Cargos convertidos a mensajes</h3>
           <p className="text-sm text-gray-500">
-            Los números y las reaperturas se suman a la bolsa como los mensajes que valen lo mismo.
+            Los números se suman a la bolsa como los mensajes que valen lo mismo. Cada plantilla de marketing descuenta el número de mensajes indicado abajo.
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
@@ -300,7 +300,7 @@ function ConfigTab() {
             placeholder="0.0045"
           />
           <Campo
-            label="Costo por reapertura (EUR)"
+            label="Costo por plantilla de marketing en Bird (EUR)"
             value={config['costo_reapertura_eur'] || ''}
             onChange={set('costo_reapertura_eur')}
             placeholder="0.0105"
@@ -309,7 +309,13 @@ function ConfigTab() {
             label="Multiplicador de mensajes (utilidad)"
             value={config['multiplicador_mensajes'] || ''}
             onChange={set('multiplicador_mensajes')}
-            placeholder="1.2"
+            placeholder="1.5"
+          />
+          <Campo
+            label="Mensajes que descuenta cada plantilla de marketing"
+            value={config['multiplicador_marketing'] || ''}
+            onChange={set('multiplicador_marketing')}
+            placeholder="3"
           />
         </div>
       </div>

@@ -13,7 +13,10 @@ const CACHE_MS = 10 * 60 * 1000;
 const PASOS_POR_DEFECTO = 3;
 // Precio promedio por mensaje: paquete adicional del contrato (USD 90 / 20.000 mensajes)
 const PRECIO_MENSAJE_USD = 0.0045;
-const MULTIPLICADOR_MENSAJES = 1.2;
+const MULTIPLICADOR_MENSAJES = 1.5;
+// Cada plantilla de marketing descuenta este número de mensajes (ya incluye la utilidad). Con 3, la bolsa de
+// 300.000 en solo marketing son 100.000 plantillas, unos 1.050 EUR de Bird: queda por debajo del tope de 1.300 EUR
+const MULTIPLICADOR_MARKETING = 3;
 const TASA_EUR_USD = 1.09;
 // Costo de cada reapertura (plantilla de marketing) según la factura de Bird de octubre: 3,46 EUR / 328
 const COSTO_REAPERTURA_EUR = 0.0105;
@@ -209,21 +212,19 @@ export async function GET(req: NextRequest) {
         mensajes: aMensajes(n.eur),
       });
     }
-    if (totales.marketing > 0) {
-      const eur = totales.marketing * costoReaperturaEur;
-      cargos.push({
-        concepto: 'Reaperturas de WhatsApp',
-        detalle: `${totales.marketing.toLocaleString('es-CO')} plantillas de marketing · ${eurTxt(eur)} EUR`,
-        eur,
-        mensajes: aMensajes(eur),
-      });
-    }
+    // Costo de Bird de las plantillas de marketing (dato de referencia; ya no se suma como cargo)
+    const costoMarketingEur = totales.marketing * costoReaperturaEur;
     const mensajesCargos = cargos.reduce((a, c) => a + c.mensajes, 0);
 
     // Margen de utilidad: cada mensaje se cobra multiplicado por este factor (1,2 por defecto)
     const factorCfg = Number(await getModuleConfig('multiplicador_mensajes'));
     const factor = factorCfg > 0 ? factorCfg : MULTIPLICADOR_MENSAJES;
     const x = (n: number) => Math.round(n * factor);
+    const mktCfg = Number(await getModuleConfig('multiplicador_marketing'));
+    const factorMarketing = mktCfg > 0 ? mktCfg : MULTIPLICADOR_MARKETING;
+    // Las plantillas de marketing no llevan el factor general: cuentan cada una factorMarketing
+    const sinMarketing = totales.exitosos + totales.fallidos - totales.marketing;
+    const mensajesMarketing = Math.round(totales.marketing * factorMarketing);
 
     return NextResponse.json({
       success: true,
@@ -235,9 +236,12 @@ export async function GET(req: NextRequest) {
       consumo: {
         mes,
         fuente: 'bird',
-        mensajes: x(totales.exitosos + totales.fallidos + totales.entrantes + mensajesFlujos + mensajesCargos),
+        mensajes: x(sinMarketing + totales.entrantes + mensajesFlujos + mensajesCargos) + mensajesMarketing,
         // Igual que mensajes pero sin los que escribe el cliente o usuario
-        mensajesSinCliente: x(totales.exitosos + totales.fallidos + mensajesFlujos + mensajesCargos),
+        mensajesSinCliente: x(sinMarketing + mensajesFlujos + mensajesCargos) + mensajesMarketing,
+        mensajesMarketing,
+        factorMarketing,
+        costoMarketingEur: Math.round(costoMarketingEur * 100) / 100,
         mensajesCargos: x(mensajesCargos),
         cargos: cargos.map((c) => ({ ...c, mensajes: x(c.mensajes) })),
         precioMensajeUsd,
@@ -247,7 +251,7 @@ export async function GET(req: NextRequest) {
         flujos: Object.values(flujos)
           .sort((a, b) => b.ejecuciones - a.ejecuciones)
           .map((f) => ({ ...f, mensajes: x(f.mensajes) })),
-        enviados: x(totales.exitosos + totales.fallidos),
+        enviados: x(sinMarketing) + mensajesMarketing,
         recibidos: x(totales.entrantes),
         contactos: Number(contactosCfg) > 0 ? Number(contactosCfg) : Number(contactos?.n || 0),
         contactosContactadosMes: Number(contactos?.n || 0),
@@ -257,7 +261,7 @@ export async function GET(req: NextRequest) {
         flujosActivos: Number(flujosActivosCfg) || 0,
         fallidos: x(totales.fallidos),
         categorias: {
-          Marketing: x(totales.marketing),
+          Marketing: mensajesMarketing,
           Servicio: x(totales.servicio),
           'Utilidad / autenticación': x(totales.utilidad),
           'Sin categoría': x(Math.max(totales.exitosos - totales.marketing - totales.servicio - totales.utilidad, 0)),
