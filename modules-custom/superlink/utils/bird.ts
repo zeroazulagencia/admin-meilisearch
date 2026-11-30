@@ -77,6 +77,23 @@ interface Flujo {
   publishedVersionStepCount?: number;
 }
 
+// Flujos de n8n que son herramientas internas de Zero Azul (no cuentan en la bolsa del cliente)
+const N8N_INTERNOS = new Set(['6owW6lvoEn0iog5t']); // AUDITORÍA — SUPERLINK
+
+/** Flujos activos de n8n del cliente: etiqueta SuperLink, sin los internos. */
+async function flujosN8nCliente() {
+  const key = await getModuleConfig('n8n_api_key');
+  if (!key) throw new Error('Falta la API key de n8n');
+  const res = await fetch(`${N8N_BASE_URL}/workflows?active=true&tags=SuperLink&limit=250`, {
+    headers: { 'X-N8N-API-KEY': key }, cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`n8n HTTP ${res.status}`);
+  const d = await res.json();
+  return (d.data || [])
+    .filter((w: any) => w.active && !N8N_INTERNOS.has(w.id))
+    .map((w: any) => ({ nombre: String(w.name), detalle: null, origen: 'n8n' }));
+}
+
 async function listarFlujos(auth: string, workspace: string): Promise<Flujo[]> {
   const flujos: Flujo[] = [];
   let token: string | undefined;
@@ -299,7 +316,19 @@ export async function sincronizarBird(desde: string, hasta: string) {
     const nombreCanal = new Map(canales.map((c) => [c.id, c.name || null]));
     const ejecuciones: { dia: string; flujo: Flujo; canal: string | null; n: number }[] = [];
     const todosFlujos = await listarFlujos(auth, workspace);
-    await setModuleConfig('bird_flujos_activos', String(todosFlujos.filter((f: any) => f.status === 'active').length));
+    const activosBird = todosFlujos.filter((f: any) => f.status === 'active');
+    await setModuleConfig('bird_flujos_activos', String(activosBird.length));
+    // Lista de flujos activos del cliente (Bird + n8n) para la bolsa de Flujos
+    const listaFlujos: { nombre: string; detalle: string | null; origen: string }[] = activosBird.map((f: any) => {
+      const cid = f.trigger?.data?.channelId || f.trigger?.data?.channelIDs?.[0];
+      return { nombre: f.name || f.id, detalle: (cid && nombreCanal.get(cid)) || null, origen: 'Bird' };
+    });
+    try {
+      listaFlujos.push(...(await flujosN8nCliente()));
+      await setModuleConfig('flujos_lista', JSON.stringify(listaFlujos));
+    } catch (e) {
+      console.error('[superlink] flujos n8n', e);
+    }
     for (const flujo of todosFlujos) {
       const canalId = flujo.trigger?.data?.channelId || flujo.trigger?.data?.channelIDs?.[0];
       const canal = canalId ? nombreCanal.get(canalId) || null : null;

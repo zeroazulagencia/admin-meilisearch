@@ -181,11 +181,14 @@ export async function GET(req: NextRequest) {
     }
 
     // Cargos de Bird convertidos a mensajes según el precio promedio por mensaje (USD)
-    const [contactosCfg, agentesCfg, flujosActivosCfg] = await Promise.all([
+    const [contactosCfg, agentesCfg, flujosActivosCfg, flujosListaCfg] = await Promise.all([
       getModuleConfig('bird_contactos_total'),
       getModuleConfig('bird_agentes'),
       getModuleConfig('bird_flujos_activos'),
+      getModuleConfig('flujos_lista'),
     ]);
+    let listaFlujos: { nombre: string; detalle: string | null; origen: string }[] = [];
+    try { listaFlujos = JSON.parse(flujosListaCfg || '[]'); } catch { listaFlujos = []; }
     let agentes: { nombre: string; estado: string }[] = [];
     try { agentes = JSON.parse(agentesCfg || '[]'); } catch { agentes = []; }
 
@@ -257,7 +260,9 @@ export async function GET(req: NextRequest) {
         contactosContactadosMes: Number(contactos?.n || 0),
         agentes: agentes.length,
         listaAgentes: agentes,
-        flujosEnUso: Object.keys(flujos).length,
+        // Bolsa de flujos: todos los flujos activos del cliente en Bird y n8n
+        flujosEnUso: listaFlujos.length || Number(flujosActivosCfg) || 0,
+        listaFlujos,
         flujosActivos: Number(flujosActivosCfg) || 0,
         fallidos: x(totales.fallidos),
         categorias: {

@@ -58,7 +58,7 @@ function Anillo({ pct, sinDatos }: { pct: number; sinDatos: boolean }) {
   );
 }
 
-function TarjetaBolsa({ bolsa, extra }: { bolsa: Bolsa; extra: number }) {
+function TarjetaBolsa({ bolsa, extra, lista }: { bolsa: Bolsa; extra: number; lista?: { nombre: string; detalle: string | null; origen: string }[] }) {
   const total = bolsa.incluido + extra;
   const sinDatos = bolsa.consumido === null;
   const consumido = bolsa.consumido ?? 0;
@@ -109,6 +109,19 @@ function TarjetaBolsa({ bolsa, extra }: { bolsa: Bolsa; extra: number }) {
         </p>
       )}
       {bolsa.nota && <p className="text-xs text-gray-500">{bolsa.nota}</p>}
+      {lista && lista.length > 0 && (
+        <ul className="text-xs text-gray-600 space-y-1 border-t border-gray-100 pt-3">
+          {lista.map((f, i) => (
+            <li key={i} className="flex justify-between gap-2">
+              <span className="min-w-0">
+                {f.nombre}
+                {f.detalle && <span className="text-gray-400"> · {f.detalle}</span>}
+              </span>
+              <span className="shrink-0 text-gray-400">{f.origen}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -351,6 +364,7 @@ interface Consumo {
   flujos?: { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }[];
   agentes?: number;
   flujosEnUso?: number;
+  listaFlujos?: { nombre: string; detalle: string | null; origen: string }[];
   cargos?: { concepto: string; detalle: string; eur: number; mensajes: number }[];
   topPlantillas: { plantilla: string; mensajes: number }[];
   ultimaSync: string | null;
@@ -600,7 +614,7 @@ export default function ModSuperlink({ moduleData }: { moduleData: ModuleData })
           {consumo && !sincronizando && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {bolsas.map((b) => (
-              <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' ? extraMensajes : 0} />
+              <TarjetaBolsa key={b.id} bolsa={b} extra={b.id === 'mensajes' ? extraMensajes : 0} lista={b.id === 'flujos' ? consumo?.listaFlujos : undefined} />
             ))}
           </div>
           )}
