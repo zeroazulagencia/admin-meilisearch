@@ -169,9 +169,15 @@ export async function GET(req: NextRequest) {
     const flujos: Record<string, { flujo: string; canal: string | null; ejecuciones: number; mensajes: number }> = {};
     let ejecucionesFlujos = 0;
     let mensajesFlujos = 0;
+    // Los 3 flujos con menos ejecuciones del mes (con al menos una) cobran 1 mensaje por ejecución
+    const ejecPorFlujo = new Map<string, number>();
+    for (const f of filasFlujos) ejecPorFlujo.set(f.flujo_id, (ejecPorFlujo.get(f.flujo_id) || 0) + (Number(f.ejecuciones) || 0));
+    const flujosUnPaso = new Set(
+      Array.from(ejecPorFlujo.entries()).filter(([, n]) => n > 0).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([id]) => id),
+    );
     for (const f of filasFlujos) {
       const n = Number(f.ejecuciones) || 0;
-      const m = n * (Number(f.pasos) || PASOS_POR_DEFECTO);
+      const m = n * (flujosUnPaso.has(f.flujo_id) ? 1 : (Number(f.pasos) || PASOS_POR_DEFECTO));
       ejecucionesFlujos += n;
       mensajesFlujos += m;
       porDia[f.dia] = (porDia[f.dia] || 0) + m;
