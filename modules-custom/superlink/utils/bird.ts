@@ -81,7 +81,7 @@ interface Flujo {
 const N8N_INTERNOS = new Set(['6owW6lvoEn0iog5t']); // AUDITORÍA — SUPERLINK
 
 /** Flujos activos de n8n del cliente: etiqueta SuperLink, sin los internos. */
-async function flujosN8nCliente() {
+async function flujosN8nCliente(): Promise<{ id: string; nombre: string; nodos: number }[]> {
   const key = await getModuleConfig('n8n_api_key');
   if (!key) throw new Error('Falta la API key de n8n');
   const res = await fetch(`${N8N_BASE_URL}/workflows?active=true&tags=SuperLink&limit=250`, {
@@ -91,7 +91,36 @@ async function flujosN8nCliente() {
   const d = await res.json();
   return (d.data || [])
     .filter((w: any) => w.active && !N8N_INTERNOS.has(w.id))
-    .map((w: any) => ({ nombre: String(w.name), detalle: null, origen: 'n8n' }));
+    .map((w: any) => ({
+      id: String(w.id),
+      nombre: String(w.name),
+      // Pasos = nodos del flujo, sin las notas
+      nodos: (w.nodes || []).filter((n: any) => !String(n.type || '').includes('stickyNote')).length,
+    }));
+}
+
+/** Ejecuciones por día (Bogotá) de un flujo de n8n entre startAt y endAt. */
+async function contarEjecucionesN8n(workflowId: string, startAt: string, endAt: string) {
+  const key = await getModuleConfig('n8n_api_key');
+  const porDia = new Map<string, number>();
+  let cursor: string | undefined;
+  for (let i = 0; i < 2000; i++) {
+    const url = `${N8N_BASE_URL}/executions?workflowId=${workflowId}&limit=250${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const res = await fetch(url, { headers: { 'X-N8N-API-KEY': key || '' }, cache: 'no-store' });
+    if (!res.ok) throw new Error(`n8n HTTP ${res.status}`);
+    const d = await res.json();
+    let terminado = false;
+    for (const e of d.data || []) {
+      const t = new Date(e.startedAt).toISOString();
+      if (t < startAt) { terminado = true; break; }
+      if (t >= endAt) continue;
+      const dia = diaBogota(t);
+      porDia.set(dia, (porDia.get(dia) || 0) + 1);
+    }
+    cursor = d.nextCursor;
+    if (terminado || !cursor || !d.data?.length) break;
+  }
+  return porDia;
 }
 
 async function listarFlujos(auth: string, workspace: string): Promise<Flujo[]> {
@@ -327,9 +356,16 @@ export async function sincronizarBird(desde: string, hasta: string) {
       const cid = f.trigger?.data?.channelId || f.trigger?.data?.channelIDs?.[0];
       return { nombre: f.name || f.id, detalle: (cid && nombreCanal.get(cid)) || null, origen: 'Bird' };
     });
+    // Flujos de n8n del cliente: van a la bolsa de flujos y cada ejecución cobra tantos mensajes como nodos
     try {
-      listaFlujos.push(...(await flujosN8nCliente()));
+      const n8n = await flujosN8nCliente();
+      listaFlujos.push(...n8n.map((w) => ({ nombre: w.nombre, detalle: null, origen: 'n8n' })));
       await setModuleConfig('flujos_lista', JSON.stringify(listaFlujos));
+      for (const w of n8n) {
+        const porDia = await contarEjecucionesN8n(w.id, startAt, endAt);
+        const flujo: Flujo = { id: `n8n:${w.id}`, name: w.nombre, publishedVersionStepCount: w.nodos };
+        for (const [dia, n] of Array.from(porDia.entries())) ejecuciones.push({ dia, flujo, canal: 'n8n', n });
+      }
     } catch (e) {
       console.error('[superlink] flujos n8n', e);
     }
