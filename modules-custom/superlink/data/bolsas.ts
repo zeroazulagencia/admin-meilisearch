@@ -52,6 +52,6 @@ export const BOLSAS: Bolsa[] = [
     incluido: 3,
     consumido: null,
     plan: 'Plataforma de Soporte',
-    nota: 'Flujos activos del cliente en Bird y n8n. Cada publicación por canal cuenta como un flujo.',
+    nota: 'Flujos activos que apoyan la operación, en Bird y n8n. El agente IA de cada canal es parte del servicio base y no cuenta.',
   },
 ];

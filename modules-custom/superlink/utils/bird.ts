@@ -319,7 +319,11 @@ export async function sincronizarBird(desde: string, hasta: string) {
     const activosBird = todosFlujos.filter((f: any) => f.status === 'active');
     await setModuleConfig('bird_flujos_activos', String(activosBird.length));
     // Lista de flujos activos del cliente (Bird + n8n) para la bolsa de Flujos
-    const listaFlujos: { nombre: string; detalle: string | null; origen: string }[] = activosBird.map((f: any) => {
+    // Solo cuentan los flujos que apoyan la operación. El despliegue del agente IA por canal es la base
+    // del servicio (Asistente IA del alcance base), no un flujo de la bolsa.
+    const listaFlujos: { nombre: string; detalle: string | null; origen: string }[] = activosBird
+      .filter((f: any) => !/AI Agent Deployment/i.test(String(f.name || '')))
+      .map((f: any) => {
       const cid = f.trigger?.data?.channelId || f.trigger?.data?.channelIDs?.[0];
       return { nombre: f.name || f.id, detalle: (cid && nombreCanal.get(cid)) || null, origen: 'Bird' };
     });
