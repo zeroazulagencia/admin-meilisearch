@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
+import { requireAdmin } from '@/utils/api-auth';
+
+// INCIDENTE 2026-12-05: este proxy no exigia sesion y se uso para RCE en automation-n8n.
+// Solo admins del panel pueden usarlo.
 
 const N8N_CONFIG = {
   url: process.env.N8N_URL || 'https://automation.zeroazul.com/',
@@ -10,6 +14,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: { path: string[] } }
 ) {
+  const denegado = await requireAdmin(request);
+  if (denegado) return denegado;
   try {
     const path = params.path.join('/');
     const searchParams = request.nextUrl.searchParams;
@@ -50,6 +56,8 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: { path: string[] } }
 ) {
+  const denegado = await requireAdmin(request);
+  if (denegado) return denegado;
   try {
     const path = params.path.join('/');
     const body = await request.json();
